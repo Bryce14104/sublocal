@@ -82,14 +82,20 @@ export async function transcribeFile(
 
   onProgress({ stage: 'transcribe', message: 'Transcribing…', progress: 0 })
 
+  const entry = MODELS[options.model] ?? MODELS[DEFAULT_MODEL]
+
+  // English-only models (whisper-*-.en) reject `task`/`language` — only multilingual
+  // models accept them. See transformers.js v4 ASR pipeline validation.
   const callOptions: Record<string, unknown> = {
     return_timestamps: true,
     chunk_length_s: 30,
-    stride_length_s: 5,
-    task: 'transcribe'
+    stride_length_s: 5
   }
-  if (options.language && options.language !== 'auto') {
-    callOptions.language = options.language
+  if (entry.multilingual) {
+    callOptions.task = 'transcribe'
+    if (options.language && options.language !== 'auto') {
+      callOptions.language = options.language
+    }
   }
 
   const output = await transcriber(pcm, callOptions)
