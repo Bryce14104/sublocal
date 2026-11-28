@@ -2,15 +2,19 @@ import { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } from 'elect
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFile } from 'node:fs/promises'
-import { transcribeFile, MODELS } from './transcriber'
+import { transcribeFile } from './transcriber'
 import { burnInSubtitles } from './ffmpeg'
+import { listModels, downloadModel, deleteModel, getModelDef } from './models'
+import { runBatch, cancelBatch } from './batch'
 import type {
   TranscribeOptions,
   SaveRequest,
   BurnInRequest,
   OpenedMedia,
   BurnInProgress,
-  TranscribeProgress
+  TranscribeProgress,
+  BatchRequest,
+  BatchItemProgress
 } from '@shared/types'
 
 // A privileged scheme lets the renderer stream local media (with HTTP range requests
@@ -24,12 +28,28 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null
 
+function toMedia(path: string): OpenedMedia {
+  return {
+    path,
+    url: `media://local/?p=${encodeURIComponent(path)}`,
+    name: path.split(/[\\/]/).pop() ?? path
+  }
+}
+
+const MEDIA_FILTERS = [
+  {
+    name: 'Media',
+    extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus']
+  },
+  { name: 'All files', extensions: ['*'] }
+]
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 960,
-    minHeight: 620,
+    width: 1360,
+    height: 880,
+    minWidth: 1000,
+    minHeight: 640,
     show: false,
     backgroundColor: '#0d1017',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -61,28 +81,75 @@ function registerIpc(): void {
     const result = await dialog.showOpenDialog({
       title: 'Choose a video or audio file',
       properties: ['openFile'],
-      filters: [
-        { name: 'Media', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus'] },
-        { name: 'All files', extensions: ['*'] }
-      ]
+      filters: MEDIA_FILTERS
     })
-    if (result.canceled || result.filePaths.length === 0) return null
-    const p = result.filePaths[0]
-    return {
-      path: p,
-      url: `media://local/?p=${encodeURIComponent(p)}`,
-      name: p.split(/[\\/]/).pop() ?? p
-    }
+    if (result.canceled || !result.filePaths.length) return null
+    return toMedia(result.filePaths[0])
   })
 
-  ipcMain.handle('models:list', async () =>
-    Object.entries(MODELS).map(([key, m]) => ({
-      key,
-      label: m.label,
-      sizeMB: m.sizeMB,
-      multilingual: m.multilingual
-    }))
-  )
+  ipcMain.handle('dialog:openMediaMulti', async (): Promise<OpenedMedia[]> => {
+    const result = await dialog.showOpenDialog({
+      title: 'Choose files to transcribe',
+      properties: ['openFile', 'multiSelections'],
+      filters: MEDIA_FILTERS
+    })
+    if (result.canceled) return []
+    return result.filePaths.map(toMedia)
+  })
+
+  ipcMain.handle('fs:scanMedia', async (_e, dir: string): Promise<OpenedMedia[]> => {
+    const MEDIA_EXT = new Set([
+      'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus'
+    ])
+    const { readdir } = await import('node:fs/promises')
+    const found: string[] = []
+    const walk = async (d: string, depth: number): Promise<void> => {
+      if (depth > 2 || found.length > 2000) return
+      let entries
+      try {
+        entries = await readdir(d, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const e of entries) {
+        if (e.name.startsWith('.')) continue
+        const p = join(d, e.name)
+        if (e.isDirectory()) await walk(p, depth + 1)
+        else if (MEDIA_EXT.has(e.name.split('.').pop()?.toLowerCase() ?? '')) found.push(p)
+      }
+    }
+    await walk(dir, 1)
+    found.sort()
+    return found.map(toMedia)
+  })
+
+  ipcMain.handle('dialog:pickDirectory', async (_e, title: string): Promise<string | null> => {
+    const result = await dialog.showOpenDialog({
+      title: title || 'Choose a folder',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (result.canceled || !result.filePaths.length) return null
+    return result.filePaths[0]
+  })
+
+  ipcMain.handle('models:list', async () => listModels())
+
+  ipcMain.handle('models:download', async (event, key: string) => {
+    const send = (p: { progress: number; message: string; done?: boolean; error?: string }): void => {
+      if (!event.sender.isDestroyed()) event.sender.send('model:progress', { key, ...p })
+    }
+    try {
+      await downloadModel(key, send)
+    } catch (err) {
+      send({ progress: 0, message: 'Failed', error: (err as Error).message ?? String(err) })
+    }
+    return listModels()
+  })
+
+  ipcMain.handle('models:delete', async (_e, key: string) => {
+    await deleteModel(key)
+    return listModels()
+  })
 
   ipcMain.handle('transcribe', async (event, options: TranscribeOptions & { path: string }) => {
     const send = (p: TranscribeProgress): void => {
@@ -93,9 +160,9 @@ function registerIpc(): void {
 
   ipcMain.handle('export:save', async (_event, req: SaveRequest): Promise<string | null> => {
     const result = await dialog.showSaveDialog({
-      title: 'Save subtitles',
+      title: 'Save',
       defaultPath: req.defaultName,
-      filters: [{ name: req.extension.toUpperCase(), extensions: [req.extension] }]
+      filters: req.filters ?? [{ name: req.extension.toUpperCase(), extensions: [req.extension] }]
     })
     if (result.canceled || !result.filePath) return null
     await writeFile(result.filePath, req.content, 'utf8')
@@ -125,9 +192,23 @@ function registerIpc(): void {
     return result.filePath
   })
 
+  ipcMain.handle('batch:run', async (event, req: BatchRequest): Promise<void> => {
+    const send = (item: BatchItemProgress): void => {
+      if (!event.sender.isDestroyed()) event.sender.send('batch:progress', item)
+    }
+    await runBatch(req, send)
+  })
+
+  ipcMain.handle('batch:cancel', async () => {
+    cancelBatch()
+  })
+
   ipcMain.handle('shell:reveal', async (_event, p: string) => {
     shell.showItemInFolder(p)
   })
+
+  // Expose a couple of registry details the UI needs.
+  ipcMain.handle('models:default', async () => getModelDef('base.en').key)
 }
 
 app.whenReady().then(() => {

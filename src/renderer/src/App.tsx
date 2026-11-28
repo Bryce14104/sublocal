@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as React from 'react'
-import type { OpenedMedia, TranscribeProgress, TranscriptSegment } from '@shared/types'
-import Toolbar, { type ModelOption } from './components/Toolbar'
+import type {
+  ExportFormat,
+  ExportOptions,
+  ModelDownloadProgress,
+  ModelInfo,
+  OpenedMedia,
+  TranscribeProgress,
+  TranscriptSegment
+} from '@shared/types'
+import { DEFAULT_EXPORT_OPTIONS, exportContent, toSrt } from '@shared/format'
+import Toolbar from './components/Toolbar'
 import MediaStage from './components/MediaStage'
 import TranscriptEditor from './components/TranscriptEditor'
 import ExportBar from './components/ExportBar'
-import { toPlainText, toSrt, toVtt } from './lib/subtitles'
+import ModelsModal from './components/ModelsModal'
+import VocabularyModal from './components/VocabularyModal'
+import ExportModal from './components/ExportModal'
+import BatchModal from './components/BatchModal'
 
 interface CaptionStyle {
   fontSize: number
@@ -27,21 +39,25 @@ interface Working {
   message: string
 }
 
-/** #RRGGBB -> ASS &H00BBGGRR */
-function hexToAss(hex: string): string {
-  const h = hex.replace('#', '')
-  const r = h.slice(0, 2)
-  const g = h.slice(2, 4)
-  const b = h.slice(4, 6)
-  return `&H00${b}${g}${r}`.toUpperCase()
+const LS = 'sublocal.'
+function loadSetting<T>(key: string, fallback: T): T {
+  try {
+    const v = localStorage.getItem(LS + key)
+    return v == null ? fallback : (JSON.parse(v) as T)
+  } catch {
+    return fallback
+  }
 }
 
-/** rgba(r,g,b,a) -> ASS &HAABBGGRR (alpha inverted: 00 = opaque) */
+function hexToAss(hex: string): string {
+  const h = hex.replace('#', '')
+  return `&H00${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}`.toUpperCase()
+}
+
 function rgbaToAss(rgba: string): string {
   const m = /rgba?\(([^)]+)\)/.exec(rgba)
   if (!m) return '&H80000000'
-  const parts = m[1].split(',').map((p) => parseFloat(p.trim()))
-  const [r, g, b, a = 1] = parts
+  const [r, g, b, a = 1] = m[1].split(',').map((p) => parseFloat(p.trim()))
   const alpha = Math.round((1 - a) * 255)
     .toString(16)
     .padStart(2, '0')
@@ -56,32 +72,68 @@ function stripExt(name: string): string {
 export default function App(): React.JSX.Element {
   const [media, setMedia] = useState<OpenedMedia | null>(null)
   const [segments, setSegments] = useState<TranscriptSegment[]>([])
-  const [models, setModels] = useState<ModelOption[]>([])
-  const [model, setModel] = useState('base.en')
-  const [language, setLanguage] = useState('auto')
-  const [styleKey, setStyleKey] = useState('default')
+  const [wordLevel, setWordLevel] = useState(false)
+
+  const [models, setModels] = useState<ModelInfo[]>([])
+  const [model, setModel] = useState(() => loadSetting('model', 'base.en'))
+  const [language, setLanguage] = useState(() => loadSetting('language', 'auto'))
+  const [translate, setTranslate] = useState(() => loadSetting('translate', false))
+  const [vocabulary, setVocabulary] = useState(() => loadSetting('vocabulary', ''))
+  const [styleKey, setStyleKey] = useState(() => loadSetting('styleKey', 'default'))
+  const [exportOptions, setExportOptions] = useState<ExportOptions>(() => ({
+    ...DEFAULT_EXPORT_OPTIONS,
+    ...loadSetting<Partial<ExportOptions>>('exportOptions', {})
+  }))
+
   const [working, setWorking] = useState<Working | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [lastExport, setLastExport] = useState<string | null>(null)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
+  const [playbackRate, setPlaybackRate] = useState(1)
+
+  const [showModels, setShowModels] = useState(false)
+  const [showVocabulary, setShowVocabulary] = useState(false)
+  const [showExport, setShowExport] = useState(false)
+  const [showBatch, setShowBatch] = useState(false)
+  const [showFind, setShowFind] = useState(false)
+  const [batchFiles, setBatchFiles] = useState<OpenedMedia[] | null>(null)
+  const [modelProgress, setModelProgress] = useState<Record<string, number>>({})
+  const [modelEvent, setModelEvent] = useState<ModelDownloadProgress | null>(null)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const idRef = useRef(1)
-
   const busy = working !== null
   const preview = STYLES[styleKey] ?? STYLES.default
   const isAudio = media ? /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i.test(media.name) : false
 
   const flash = useCallback((text: string) => {
     setNotice(text)
-    window.setTimeout(() => setNotice((n) => (n === text ? null : n)), 4500)
+    window.setTimeout(() => setNotice((n) => (n === text ? null : n)), 5000)
+  }, [])
+
+  // --- persistence ---
+  useEffect(() => {
+    localStorage.setItem(LS + 'model', JSON.stringify(model))
+    localStorage.setItem(LS + 'language', JSON.stringify(language))
+    localStorage.setItem(LS + 'translate', JSON.stringify(translate))
+    localStorage.setItem(LS + 'vocabulary', JSON.stringify(vocabulary))
+    localStorage.setItem(LS + 'styleKey', JSON.stringify(styleKey))
+    localStorage.setItem(LS + 'exportOptions', JSON.stringify(exportOptions))
+  }, [model, language, translate, vocabulary, styleKey, exportOptions])
+
+  const refreshModels = useCallback(async () => {
+    const list = await window.api.models()
+    setModels(list)
+    return list
   }, [])
 
   useEffect(() => {
-    void window.api.models().then((list) => {
-      setModels(list)
-      if (list.length && !list.some((m) => m.key === model)) setModel(list[0].key)
+    void refreshModels().then((list) => {
+      if (list.length && !list.some((m) => m.key === model && m.cached)) {
+        const firstCached = list.find((m) => m.cached)
+        if (firstCached) setModel(firstCached.key)
+      }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -100,11 +152,22 @@ export default function App(): React.JSX.Element {
     return off
   }, [])
 
+  useEffect(() => {
+    const off = window.api.onModelProgress((p) => {
+      setModelEvent(p)
+      setModelProgress((prev) => ({ ...prev, [p.key]: p.progress }))
+      if (p.done || p.error) {
+        void refreshModels()
+        flash(p.error ? `Download failed: ${p.error}` : 'Model downloaded')
+      }
+    })
+    return off
+  }, [refreshModels, flash])
+
   const activeId = useMemo(() => {
     if (!segments.length) return null
     const hit = segments.find((s) => currentTime >= s.start && currentTime <= s.end)
     if (hit) return hit.id
-    // nearest preceding segment while in a gap
     let prev: TranscriptSegment | null = null
     for (const s of segments) {
       if (s.start <= currentTime) prev = s
@@ -123,57 +186,80 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
-  const pickFile = useCallback(async () => {
-    const opened = await window.api.openMedia()
-    if (opened) {
-      setMedia(opened)
-      setSegments([])
-      setCurrentTime(0)
-      setDuration(0)
-      setLastExport(null)
-    }
+  const loadMedia = useCallback((opened: OpenedMedia) => {
+    setMedia(opened)
+    setSegments([])
+    setWordLevel(false)
+    setCurrentTime(0)
+    setDuration(0)
+    setLastExport(null)
   }, [])
 
-  // Drag & drop support (path resolved in the preload via webUtils).
-  const onDrop = useCallback(async (e: React.DragEvent) => {
-    e.preventDefault()
-    const file = e.dataTransfer.files?.[0]
-    if (!file) return
-    try {
-      const p = window.api.getPathForFile(file)
-      if (!p) return
-      setMedia({ path: p, url: `media://local/?p=${encodeURIComponent(p)}`, name: file.name })
-      setSegments([])
-      setCurrentTime(0)
-      setDuration(0)
-      setLastExport(null)
-    } catch {
-      flash('Could not read that file — use "Open file" instead.')
-    }
-  }, [flash])
+  const pickFile = useCallback(async () => {
+    const opened = await window.api.openMedia()
+    if (opened) loadMedia(opened)
+  }, [loadMedia])
+
+  const onDrop = useCallback(
+    async (e: React.DragEvent) => {
+      e.preventDefault()
+      const files = Array.from(e.dataTransfer.files ?? [])
+      if (!files.length) return
+      const opened: OpenedMedia[] = []
+      for (const f of files) {
+        let p = ''
+        try {
+          p = window.api.getPathForFile(f)
+        } catch {
+          /* ignore */
+        }
+        if (!p) continue
+        const scanned = await window.api.scanMedia(p)
+        if (scanned.length) opened.push(...scanned)
+        else opened.push({ path: p, url: `media://local/?p=${encodeURIComponent(p)}`, name: f.name })
+      }
+      if (opened.length === 1) loadMedia(opened[0])
+      else if (opened.length > 1) {
+        setBatchFiles(opened)
+        setShowBatch(true)
+      }
+    },
+    [loadMedia]
+  )
 
   const transcribe = useCallback(async () => {
     if (!media) return
+    const selected = models.find((m) => m.key === model)
+    if (selected && !selected.cached) {
+      flash(`Downloading ${selected.label}… this happens once.`)
+    }
     setWorking({ kind: 'transcribe', progress: 0, message: 'Starting…' })
     try {
-      const result = await window.api.transcribe({ path: media.path, model, language })
+      const result = await window.api.transcribe({
+        path: media.path,
+        model,
+        language: translate ? 'auto' : language,
+        translate,
+        vocabulary
+      })
       idRef.current = 1
-      const withIds = result.segments.map((s) => ({ ...s, id: idRef.current++ }))
-      setSegments(withIds)
+      setSegments(result.segments.map((s) => ({ ...s, id: idRef.current++ })))
+      setWordLevel(result.wordLevel)
       if (result.duration) setDuration(result.duration)
-      flash(`Transcribed ${withIds.length} segments.`)
+      flash(`Transcribed ${result.segments.length} segments${result.wordLevel ? ' (word-level timings)' : ''}.`)
     } catch (err) {
       flash(`Transcription failed: ${(err as Error).message ?? err}`)
     } finally {
       setWorking(null)
     }
-  }, [media, model, language, flash])
+  }, [media, model, language, translate, vocabulary, models, flash])
 
   const updateSegment = useCallback((id: number, patch: Partial<TranscriptSegment>) => {
     setSegments((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s
         const next = { ...s, ...patch }
+        if (patch.text != null) next.words = undefined
         if (next.end < next.start + 0.05) {
           if (patch.start != null) next.end = next.start + 0.5
           else next.start = Math.max(0, next.end - 0.5)
@@ -193,7 +279,7 @@ export default function App(): React.JSX.Element {
       const ratio = (at - seg.start) / (seg.end - seg.start)
       let cut = Math.round(words.length * ratio)
       cut = Math.max(1, Math.min(words.length - 1, cut))
-      const first: TranscriptSegment = { ...seg, end: at, text: words.slice(0, cut).join(' ') }
+      const first: TranscriptSegment = { ...seg, end: at, text: words.slice(0, cut).join(' '), words: undefined }
       const second: TranscriptSegment = {
         id: idRef.current++,
         start: at,
@@ -215,7 +301,8 @@ export default function App(): React.JSX.Element {
       const merged: TranscriptSegment = {
         ...a,
         end: Math.max(a.end, b.end),
-        text: `${a.text.trim()} ${b.text.trim()}`.trim()
+        text: `${a.text.trim()} ${b.text.trim()}`.trim(),
+        words: a.words && b.words ? [...a.words, ...b.words] : undefined
       }
       const out = [...prev]
       out.splice(idx, 2, merged)
@@ -237,18 +324,40 @@ export default function App(): React.JSX.Element {
     )
   }, [])
 
+  const replaceAll = useCallback(
+    (find: string, replace: string, matchCase: boolean): number => {
+      if (!find) return 0
+      const flags = matchCase ? 'g' : 'gi'
+      const re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags)
+      let count = 0
+      const next = segments.map((s) => {
+        const matches = s.text.match(re)
+        if (!matches) return s
+        count += matches.length
+        return { ...s, text: s.text.replace(re, replace), words: undefined }
+      })
+      if (count) setSegments(next)
+      return count
+    },
+    [segments]
+  )
+
   const doExport = useCallback(
-    async (kind: 'srt' | 'vtt' | 'txt') => {
+    async (format: ExportFormat) => {
       if (!media || !segments.length) return
-      const content = kind === 'srt' ? toSrt(segments) : kind === 'vtt' ? toVtt(segments) : toPlainText(segments)
-      const defaultName = `${stripExt(media.name)}.${kind}`
-      const saved = await window.api.saveSubtitles({ defaultName, content, extension: kind })
+      const content = exportContent(format, segments, exportOptions, stripExt(media.name))
+      const saved = await window.api.saveFile({
+        defaultName: `${stripExt(media.name)}.${format}`,
+        content,
+        extension: format
+      })
       if (saved) {
         setLastExport(saved)
+        setShowExport(false)
         flash(`Saved ${saved.split(/[\\/]/).pop()}`)
       }
     },
-    [media, segments, flash]
+    [media, segments, exportOptions, flash]
   )
 
   const burnIn = useCallback(async () => {
@@ -258,7 +367,7 @@ export default function App(): React.JSX.Element {
     try {
       const saved = await window.api.burnIn({
         videoPath: media.path,
-        srt: toSrt(segments),
+        srt: toSrt(segments, exportOptions),
         defaultName: `${stripExt(media.name)}-subtitled.mp4`,
         style: {
           fontName: 'Arial',
@@ -280,14 +389,20 @@ export default function App(): React.JSX.Element {
     } finally {
       setWorking(null)
     }
-  }, [media, segments, styleKey, flash])
+  }, [media, segments, styleKey, exportOptions, flash])
 
-  // Space toggles playback, arrows seek — but not while typing.
+  // Keyboard shortcuts: space, ←/→ (3s), [ ] (speed), Cmd/Ctrl+F (find).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))
+        return
       const el = videoRef.current
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setShowFind((v) => !v)
+        return
+      }
       if (!el) return
       if (e.code === 'Space') {
         e.preventDefault()
@@ -295,10 +410,14 @@ export default function App(): React.JSX.Element {
         else el.pause()
       } else if (e.code === 'ArrowRight') {
         e.preventDefault()
-        el.currentTime = Math.min(el.duration || Infinity, el.currentTime + 5)
+        el.currentTime = Math.min(el.duration || Infinity, el.currentTime + 3)
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault()
-        el.currentTime = Math.max(0, el.currentTime - 5)
+        el.currentTime = Math.max(0, el.currentTime - 3)
+      } else if (e.key === '[') {
+        setPlaybackRate((r) => Math.max(0.5, Math.round((r - 0.25) * 100) / 100))
+      } else if (e.key === ']') {
+        setPlaybackRate((r) => Math.min(2, Math.round((r + 0.25) * 100) / 100))
       }
     }
     window.addEventListener('keydown', onKey)
@@ -306,23 +425,28 @@ export default function App(): React.JSX.Element {
   }, [])
 
   return (
-    <div
-      className="app"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={onDrop}
-    >
+    <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <Toolbar
         media={media}
         models={models}
         model={model}
         language={language}
+        translate={translate}
+        vocabulary={vocabulary}
         styleKey={styleKey}
         busy={busy}
         onPickFile={pickFile}
+        onOpenBatch={() => {
+          setBatchFiles(null)
+          setShowBatch(true)
+        }}
         onTranscribe={transcribe}
         onModel={setModel}
         onLanguage={setLanguage}
+        onTranslate={setTranslate}
+        onOpenVocabulary={() => setShowVocabulary(true)}
         onStyle={setStyleKey}
+        onManageModels={() => setShowModels(true)}
       />
 
       <main className="workspace">
@@ -334,8 +458,10 @@ export default function App(): React.JSX.Element {
           segments={segments}
           activeId={activeId}
           preview={preview}
+          playbackRate={playbackRate}
           onTimeUpdate={setCurrentTime}
           onDurationChange={setDuration}
+          onPlaybackRate={setPlaybackRate}
           onPickFile={pickFile}
         />
 
@@ -345,7 +471,7 @@ export default function App(): React.JSX.Element {
             busy={busy}
             canBurn={!isAudio}
             lastExport={lastExport}
-            onExport={doExport}
+            onOpenExport={() => setShowExport(true)}
             onBurnIn={burnIn}
           />
           <TranscriptEditor
@@ -358,15 +484,16 @@ export default function App(): React.JSX.Element {
             onMerge={mergeSegment}
             onDelete={deleteSegment}
             onShiftAll={shiftAll}
+            onReplaceAll={replaceAll}
+            showFind={showFind}
+            onToggleFind={() => setShowFind((v) => !v)}
           />
         </div>
       </main>
 
       {working && (
         <div
-          className={`statusbar statusbar-${working.kind}${
-            working.progress <= 0 ? ' statusbar-indeterminate' : ''
-          }`}
+          className={`statusbar statusbar-${working.kind}${working.progress <= 0 ? ' statusbar-indeterminate' : ''}`}
         >
           <span className="status-msg">{working.message}</span>
           <div className="status-track">
@@ -376,7 +503,66 @@ export default function App(): React.JSX.Element {
         </div>
       )}
 
+      {wordLevel && segments.length > 0 && (
+        <div className="hintbar dim">Word-level timings active — the caption follows the audio word by word.</div>
+      )}
+
       {notice && <div className="toast">{notice}</div>}
+
+      {showModels && (
+        <ModelsModal
+          models={models}
+          selected={model}
+          progress={modelProgress}
+          lastEvent={modelEvent}
+          onSelect={(k) => setModel(k)}
+          onDownload={(k) => {
+            void window.api.downloadModel(k).catch((e) => flash(`Download failed: ${e?.message ?? e}`))
+          }}
+          onDelete={(k) => {
+            void window.api.deleteModel(k).then((list) => {
+              setModels(list)
+              if (k === model) {
+                const firstCached = list.find((m) => m.cached)
+                if (firstCached) setModel(firstCached.key)
+              }
+            })
+          }}
+          onClose={() => setShowModels(false)}
+        />
+      )}
+
+      {showVocabulary && (
+        <VocabularyModal value={vocabulary} onSave={setVocabulary} onClose={() => setShowVocabulary(false)} />
+      )}
+
+      {showExport && media && (
+        <ExportModal
+          segments={segments}
+          options={exportOptions}
+          defaultFormat="srt"
+          mediaName={stripExt(media.name)}
+          onOptions={setExportOptions}
+          onExport={doExport}
+          onClose={() => setShowExport(false)}
+        />
+      )}
+
+      {showBatch && (
+        <BatchModal
+          models={models}
+          model={model}
+          language={language}
+          translate={translate}
+          vocabulary={vocabulary}
+          exportOptions={exportOptions}
+          initialFiles={batchFiles ?? undefined}
+          onClose={() => {
+            setShowBatch(false)
+            setBatchFiles(null)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -5,7 +5,7 @@ interface Props {
   busy: boolean
   canBurn: boolean
   lastExport: string | null
-  onExport: (kind: 'srt' | 'vtt' | 'txt') => void
+  onOpenExport: () => void
   onBurnIn: () => void
 }
 
@@ -14,24 +14,15 @@ export default function ExportBar({
   busy,
   canBurn,
   lastExport,
-  onExport,
+  onOpenExport,
   onBurnIn
 }: Props): React.JSX.Element {
   const disabled = busy || segmentCount === 0
   return (
     <div className="exportbar">
-      <div className="export-group">
-        <span className="export-label">Export</span>
-        <button className="chip" onClick={() => onExport('srt')} disabled={disabled} title="SubRip subtitles (.srt)">
-          SRT
-        </button>
-        <button className="chip" onClick={() => onExport('vtt')} disabled={disabled} title="WebVTT subtitles (.vtt)">
-          VTT
-        </button>
-        <button className="chip" onClick={() => onExport('txt')} disabled={disabled} title="Plain text transcript (.txt)">
-          TXT
-        </button>
-      </div>
+      <button className="btn-export" onClick={onOpenExport} disabled={disabled} title="Choose format and options">
+        ⬇ Export
+      </button>
       <button
         className="btn-burn"
         onClick={onBurnIn}

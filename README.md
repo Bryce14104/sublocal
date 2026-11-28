@@ -2,36 +2,69 @@
 
 Local-first transcription and subtitle editor for macOS, Windows, and Linux.
 
-Drop in a video or audio file, get a timestamped transcript and subtitles — generated **entirely on your machine**. No uploads, no account, no per-minute fees.
+Drop in a video or audio file and get a timestamped transcript and subtitles — generated **entirely on your machine**. No uploads, no account, no per-minute fees.
 
-## What it does
+## Features
 
-- **Transcribes locally** with Whisper (via `@huggingface/transformers` + ONNX).
-- **Edits** the transcript: fix text, nudge start/end times, split and merge segments, shift all timing to fix drift.
-- **Plays the media in sync** — click a segment or timestamp to jump to that moment, with a live caption preview.
-- **Exports** `SRT`, `WebVTT`, and plain-text transcripts.
-- **Burns subtitles into the video** with ffmpeg, using the selected caption style.
+### Transcription engine
+- **Local Whisper** via `@huggingface/transformers` (ONNX) — nothing leaves your machine.
+- **In-app model manager** — download, switch, and delete accuracy tiers without a terminal:
+  | Tier | Model | Size |
+  |---|---|---|
+  | Fastest | Tiny (English / Multilingual) | ~40 MB |
+  | Balanced | Base (English / Multilingual) | ~77 MB |
+  | Accurate | Small (English / Multilingual) | ~260 MB |
+  | Studio | Large-v3 Turbo (Multilingual, word timestamps) | ~1 GB |
+- **90+ languages** with auto-detect, plus **Translate to English** for foreign audio.
+- **Custom vocabulary** — paste names, acronyms, and jargon to steer spelling.
+- **Word-level timings** with the Studio model (karaoke-style caption highlighting).
+- Models are cached in your app-data folder and work **offline** after the first download.
 
-Supported input: MP4, MOV, MKV, WebM, AVI, M4V, MP3, WAV, M4A, AAC, FLAC, OGG, Opus.
+### Input
+- **Direct video/audio support** — MP4, MOV, MKV, WebM, AVI, M4V, MP3, WAV, M4A, AAC, FLAC, OGG, Opus (decoded with bundled ffmpeg — no manual conversion).
+- **Drag & drop** single files, multiple files, or whole folders.
+- **Batch queue** — add many files or a folder, choose an output folder, and transcribe them all in one run.
+
+### Editing & playback
+- Synced player: click a segment or timestamp to seek, with a live caption preview.
+- **Karaoke word highlighting** when word-level timings are available.
+- **Playback speed** (0.75×–2×) and keyboard-first proofreading.
+- **Find & replace all** across the transcript.
+- Split / merge / delete segments, edit text and timings, and shift all timing to fix drift.
+
+### Export
+- **Subtitles** — `.srt`, `.vtt`, with **max characters per line** and **max lines per caption** controls.
+- **Documents** — `.txt`, `.md` with optional timestamps and speaker labels.
+- **Markers** — `.csv` (timed markers) and `.fcpxml` (Final Cut Pro markers).
+- **Burned-in captions** — render a captioned `.mp4` with ffmpeg, with style presets.
+
+### Keyboard shortcuts
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `←` / `→` | Back / forward 3 s |
+| `[` / `]` | Slower / faster playback |
+| `Cmd/Ctrl + F` | Toggle find & replace |
 
 ## How it works
 
 ```
 Renderer (React)  ──IPC──▶  Main process
-                            ├─ ffmpeg (ffmpeg-static)  → 16 kHz mono PCM
-                            └─ Whisper (transformers.js / onnxruntime-node)
+                            ├─ ffmpeg (ffmpeg-static)      → 16 kHz mono PCM
+                            ├─ Whisper (transformers.js / onnxruntime-node)
+                            └─ HF Hub downloader           → <userData>/models
                                       ↓
-                            segments ──▶ editor / SRT / burn-in
+                            segments ──▶ editor / SRT / VTT / FCPXML / burn-in
 ```
 
-- **No native compilation is required.** `onnxruntime-node` ships prebuilt N-API binaries and `ffmpeg-static` ships a prebuilt ffmpeg, so `npm install` is enough on all three platforms.
-- Models are downloaded once from the Hugging Face Hub and cached in the app's `userData/models` folder. After that the app works offline.
-- Media is streamed to the UI through a privileged `media://` protocol (supports range requests, so seeking works).
+- **No native compilation.** `onnxruntime-node` ships prebuilt N-API binaries and `ffmpeg-static` ships a prebuilt ffmpeg, so `npm install` is enough on all three platforms.
+- The model cache mirrors the Hugging Face repo layout, so models are shared between the app and `transformers.js`.
+- Media streams to the UI through a privileged `media://` protocol (supports range requests, so seeking works).
 
 ## Requirements
 
 - Node.js 20+ and npm (built/tested with Node 26, npm 11).
-- Internet on first transcription (to download the Whisper model).
+- Internet on first use of each model.
 
 ## Develop
 
@@ -40,10 +73,13 @@ npm install
 npm run dev
 ```
 
+> This npm version blocks package install scripts by default. The required approvals are already
+> recorded in `package.json` under `allowScripts` (electron, ffmpeg-static, onnxruntime-node).
+
 ## Build
 
 ```bash
-npm run build          # compiles main / preload / renderer to out/
+npm run build          # compile main / preload / renderer to out/
 npm run start          # preview the production build
 
 npm run dist:mac       # .dmg (arm64 + x64)
@@ -51,33 +87,35 @@ npm run dist:win       # NSIS installer (x64)
 npm run dist:linux     # AppImage + .deb
 ```
 
-Artifacts are written to `release/`.
-
-> Cross-building: Windows `.exe` installers generally need to be built on Windows, and Linux artifacts on Linux (or via Docker). macOS `.dmg` must be built on macOS. Use CI (e.g. GitHub Actions with a matrix) for all three.
+Artifacts are written to `release/`. Cross-building: build Windows on Windows and Linux on Linux (or CI).
 
 ## Project layout
 
 ```
 src/
-  main/       Electron main process — window, IPC, ffmpeg, Whisper
+  main/       Electron main — window, IPC, ffmpeg, Whisper, model cache, batch runner
   preload/    contextBridge API exposed to the renderer
   renderer/   React UI
-  shared/     types shared across processes
+  shared/     types + formatting/export logic (used by both processes)
 scripts/
   smoke.mjs   standalone check of the ffmpeg + Whisper pipeline
 ```
 
-## Notes & limitations
+## Not implemented yet (and why)
+
+These are deliberately deferred rather than half-built:
+
+- **Speaker diarization** — needs dedicated speaker-embedding + clustering models; a weak version would be worse than none.
+- **Local LLM summaries / chapters** — needs a multi-GB text model and prompt plumbing; a natural next step.
+- **Live mic / system-audio recording** — system-audio capture is very platform-specific.
+- **Watch folders** — needs a persistent watcher + settings screen.
+- **Confidence highlighting** — the ONNX pipeline doesn't expose per-word confidence.
+- **Cross-device license sync** — needs a backend/account service.
+- **GPU acceleration** — `onnxruntime-node` runs on CPU; WebGPU would require moving inference into the renderer.
+- **`.docx` / `.pdf` export** — `.txt`/`.md` cover most needs without extra dependencies.
+- **Global transcript search library** — needs a persistent local index.
+
+## Notes
 
 - Caption preview in the app is approximate; the burned-in output is authoritative.
-- Word-level timestamps are not exposed yet — segments are chunk-level, with split tools to refine.
-- Large models are slower on CPU. `base.en` is the default balance; `tiny.en` is fastest, `small.en` most accurate.
-- Code signing / notarization is not configured. For distribution you'll want an Apple Developer ID, a Windows code-signing certificate, and (optionally) a Linux signing setup.
-
-## Roadmap ideas
-
-- Word-level timestamps and a karaoke-style preview.
-- Batch queue (transcribe a folder overnight).
-- Speaker diarization.
-- Built-in model manager (download/remove models from the settings screen).
-- Drag-and-drop of multiple files, and an "auto-transcribe on open" option.
+- Code signing / notarization is not configured. For distribution you'll want an Apple Developer ID and a Windows code-signing certificate.

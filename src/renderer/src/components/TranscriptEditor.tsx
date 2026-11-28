@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import type { TranscriptSegment } from '@shared/types'
-import { formatTimestamp, parseTimestamp } from '../lib/time'
+import { formatTimestamp, parseTimestamp } from '@shared/format'
 
 interface Props {
   segments: TranscriptSegment[]
@@ -13,16 +13,17 @@ interface Props {
   onMerge: (id: number) => void
   onDelete: (id: number) => void
   onShiftAll: (delta: number) => void
+  onReplaceAll: (find: string, replace: string, matchCase: boolean) => number
+  showFind: boolean
+  onToggleFind: () => void
 }
 
 function TimeField({
   value,
-  onCommit,
-  disabled
+  onCommit
 }: {
   value: number
   onCommit: (seconds: number) => void
-  disabled?: boolean
 }): React.JSX.Element {
   const [text, setText] = useState(() => formatTimestamp(value, true))
   const focused = useRef(false)
@@ -41,7 +42,6 @@ function TimeField({
     <input
       className="time-field"
       value={text}
-      disabled={disabled}
       spellCheck={false}
       onFocus={() => (focused.current = true)}
       onChange={(e) => setText(e.target.value)}
@@ -64,23 +64,23 @@ function Row({
   segment,
   index,
   isActive,
+  currentTime,
   onSeek,
   onChange,
   onSplit,
   onMerge,
   onDelete,
-  currentTime,
   canMerge
 }: {
   segment: TranscriptSegment
   index: number
   isActive: boolean
+  currentTime: number
   onSeek: (s: number) => void
   onChange: (id: number, patch: Partial<TranscriptSegment>) => void
   onSplit: (id: number, at: number) => void
   onMerge: (id: number) => void
   onDelete: (id: number) => void
-  currentTime: number
   canMerge: boolean
 }): React.JSX.Element {
   const textRef = useRef<HTMLTextAreaElement>(null)
@@ -108,8 +108,14 @@ function Row({
         <TimeField value={segment.start} onCommit={(v) => onChange(segment.id, { start: v })} />
         <span className="row-arrow">→</span>
         <TimeField value={segment.end} onCommit={(v) => onChange(segment.id, { end: v })} />
+        {segment.speaker && <span className="speaker-tag">{segment.speaker}</span>}
         <div className="row-actions">
-          <button className="chip" onClick={() => onSplit(segment.id, currentTime)} disabled={!canSplit} title="Split at playhead">
+          <button
+            className="chip"
+            onClick={() => onSplit(segment.id, currentTime)}
+            disabled={!canSplit}
+            title="Split at playhead"
+          >
             Split
           </button>
           <button className="chip" onClick={() => onMerge(segment.id)} disabled={!canMerge} title="Merge with next">
@@ -141,9 +147,23 @@ export default function TranscriptEditor({
   onSplit,
   onMerge,
   onDelete,
-  onShiftAll
+  onShiftAll,
+  onReplaceAll,
+  showFind,
+  onToggleFind
 }: Props): React.JSX.Element {
   const [offset, setOffset] = useState('0.5')
+  const [find, setFind] = useState('')
+  const [replace, setReplace] = useState('')
+  const [matchCase, setMatchCase] = useState(false)
+  const [findMsg, setFindMsg] = useState<string | null>(null)
+
+  const runReplace = (): void => {
+    if (!find) return
+    const n = onReplaceAll(find, replace, matchCase)
+    setFindMsg(n ? `Replaced ${n} occurrence${n === 1 ? '' : 's'}` : 'No matches')
+    window.setTimeout(() => setFindMsg(null), 3500)
+  }
 
   return (
     <aside className="editor">
@@ -151,6 +171,13 @@ export default function TranscriptEditor({
         <span className="editor-count">
           {segments.length} segment{segments.length === 1 ? '' : 's'}
         </span>
+        <button
+          className={`chip${showFind ? ' chip-on' : ''}`}
+          onClick={onToggleFind}
+          title="Find & replace (Cmd/Ctrl+F)"
+        >
+          Find
+        </button>
         <div className="offset-control" title="Shift every segment's timing by this many seconds">
           <span className="dim">offset</span>
           <input className="offset-input" value={offset} onChange={(e) => setOffset(e.target.value)} />
@@ -174,6 +201,33 @@ export default function TranscriptEditor({
           </button>
         </div>
       </div>
+
+      {showFind && (
+        <div className="findbar">
+          <input
+            className="find-input"
+            placeholder="Find"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && runReplace()}
+          />
+          <input
+            className="find-input"
+            placeholder="Replace with"
+            value={replace}
+            onChange={(e) => setReplace(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && runReplace()}
+          />
+          <label className="opt-check opt-check-inline">
+            <input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} />
+            <span>Aa</span>
+          </label>
+          <button className="chip chip-accent" onClick={runReplace} disabled={!find}>
+            Replace all
+          </button>
+          {findMsg && <span className="find-msg">{findMsg}</span>}
+        </div>
+      )}
 
       <div className="rows">
         {segments.length === 0 && (
