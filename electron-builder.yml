@@ -1,0 +1,49 @@
+appId: com.sublocal.app
+productName: SubLocal
+copyright: Copyright © 2026
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!src/**'
+  - '!scripts/**'
+  - '!electron.vite.config.*'
+  - '!tsconfig*.json'
+  - '!release/**'
+  - '!dist/**'
+
+asarUnpack:
+  - '**/node_modules/ffmpeg-static/**'
+  - '**/node_modules/onnxruntime-node/**'
+  - '**/node_modules/@huggingface/transformers/**'
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.video
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  darkModeSupport: true
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: ${productName}-${version}-win-${arch}.${ext}
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: AudioVideo
+  maintainer: Bryce
