@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import type { OpenedMedia, TranscriptSegment } from '@shared/types'
 import { formatClock } from '@shared/format'
@@ -54,11 +54,31 @@ export default function MediaStage({
   }
 
   const scrubRef = useRef<HTMLInputElement>(null)
+
+  // Keep the progress bar painted from the live media element. Runs on animation
+  // frames while playing so it stays smooth (timeupdate only fires ~4x/second).
+  const paintScrub = useCallback((): void => {
+    const el = videoRef.current
+    const bar = scrubRef.current
+    if (!el || !bar || bar.matches(':active')) return
+    const d = el.duration && Number.isFinite(el.duration) ? el.duration : duration
+    if (d > 0) bar.value = String(Math.min(100, (el.currentTime / d) * 100))
+  }, [videoRef, duration])
+
   useEffect(() => {
-    if (scrubRef.current && !scrubRef.current.matches(':active')) {
-      scrubRef.current.value = String(progressPct)
+    paintScrub()
+  }, [progressPct, paintScrub])
+
+  useEffect(() => {
+    if (!playing) return
+    let raf = 0
+    const tick = (): void => {
+      paintScrub()
+      raf = requestAnimationFrame(tick)
     }
-  }, [progressPct])
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, paintScrub])
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = playbackRate
@@ -148,10 +168,10 @@ export default function MediaStage({
           className="scrub"
           type="range"
           min={0}
-          max={1000}
-          step={1}
+          max={100}
+          step={0.1}
           defaultValue={0}
-          onChange={(e) => seek((Number(e.target.value) / 1000) * duration)}
+          onChange={(e) => seek((Number(e.target.value) / 100) * duration)}
           disabled={!media}
         />
         <span className="time-readout dim">{formatClock(duration)}</span>

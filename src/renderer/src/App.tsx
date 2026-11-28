@@ -10,6 +10,7 @@ import type {
   TranscriptSegment
 } from '@shared/types'
 import { DEFAULT_EXPORT_OPTIONS, exportContent, toSrt } from '@shared/format'
+import { applyVocabulary } from '@shared/vocabulary'
 import Toolbar from './components/Toolbar'
 import MediaStage from './components/MediaStage'
 import TranscriptEditor from './components/TranscriptEditor'
@@ -246,7 +247,8 @@ export default function App(): React.JSX.Element {
       setSegments(result.segments.map((s) => ({ ...s, id: idRef.current++ })))
       setWordLevel(result.wordLevel)
       if (result.duration) setDuration(result.duration)
-      flash(`Transcribed ${result.segments.length} segments${result.wordLevel ? ' (word-level timings)' : ''}.`)
+      const fixes = result.corrections ? ` · ${result.corrections} vocabulary fix${result.corrections === 1 ? '' : 'es'}` : ''
+      flash(`Transcribed ${result.segments.length} segments${result.wordLevel ? ' (word-level timings)' : ''}${fixes}.`)
     } catch (err) {
       flash(`Transcription failed: ${(err as Error).message ?? err}`)
     } finally {
@@ -338,6 +340,15 @@ export default function App(): React.JSX.Element {
       })
       if (count) setSegments(next)
       return count
+    },
+    [segments]
+  )
+
+  const applyVocabNow = useCallback(
+    (text: string): number => {
+      const res = applyVocabulary(segments, text)
+      if (res.corrections) setSegments(res.segments)
+      return res.corrections
     },
     [segments]
   )
@@ -533,7 +544,13 @@ export default function App(): React.JSX.Element {
       )}
 
       {showVocabulary && (
-        <VocabularyModal value={vocabulary} onSave={setVocabulary} onClose={() => setShowVocabulary(false)} />
+        <VocabularyModal
+          value={vocabulary}
+          hasSegments={segments.length > 0}
+          onSave={setVocabulary}
+          onApply={applyVocabNow}
+          onClose={() => setShowVocabulary(false)}
+        />
       )}
 
       {showExport && media && (

@@ -1,5 +1,6 @@
 import { extractAudio } from './ffmpeg'
 import { cacheDir, getModelDef } from './models'
+import { applyVocabulary, parseVocabulary } from '@shared/vocabulary'
 import type {
   TranscribeOptions,
   TranscriptSegment,
@@ -139,11 +140,14 @@ export async function transcribeFile(
     }
   }
 
-  // Custom vocabulary / prompting via decoder prompt ids.
+  // Custom vocabulary / prompting via decoder prompt ids (canonical terms only).
   const vocab = (options.vocabulary ?? '').trim()
   if (vocab) {
     try {
-      const ids = transcriber.tokenizer.encode(vocab).slice(0, 224)
+      const prompt = parseVocabulary(vocab)
+        .map((r) => r.canonical)
+        .join(', ')
+      const ids = transcriber.tokenizer.encode(prompt).slice(0, 224)
       if (ids.length) callOptions.prompt_ids = ids
     } catch {
       /* prompting is best-effort */
@@ -178,12 +182,16 @@ export async function transcribeFile(
 
   onProgress({ stage: 'done', message: 'Finished', progress: 100 })
 
+  // Canonicalize names/brands after transcription so vocabulary terms are exact.
+  const corrected = applyVocabulary(segments, vocab)
+
   return {
     text: (output?.text ?? '').trim(),
-    segments,
+    segments: corrected.segments,
     duration: duration || (segments.length ? segments[segments.length - 1].end : 0),
     language: options.language ?? 'auto',
     model: options.model,
-    wordLevel
+    wordLevel,
+    corrections: corrected.corrections
   }
 }

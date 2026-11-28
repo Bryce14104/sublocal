@@ -22,6 +22,7 @@ export interface TranscriptResult {
   language: string
   model: string
   wordLevel: boolean
+  corrections?: number
 }
 
 export interface TranscribeOptions {
