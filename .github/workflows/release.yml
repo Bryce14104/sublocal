@@ -153,10 +153,25 @@ jobs:
 
           gh release upload "$tag" "${files[@]}" --clobber
 
-          # Verify the way a visitor sees it: unauthenticated, so drafts do NOT count.
-          code=$(curl -s -o /tmp/public.json -w '%{http_code}' "$api/tags/$tag")
-          echo "public API -> HTTP $code"
-          [ "$code" = "200" ] || { echo 'ERROR: release is not publicly visible (draft?)'; cat /tmp/public.json; exit 1; }
-          jq -r '.draft' /tmp/public.json | grep -qx false || { echo 'ERROR: release is still a draft'; exit 1; }
-          grep -q 'xattr -cr' /tmp/public.json || { echo 'ERROR: install instructions missing from the public release notes'; exit 1; }
-          echo "OK: release is public, not a draft, and contains the install instructions"
+          # Verify with the AUTHENTICATED API. The previous version of this check used an
+          # unauthenticated request, which CI runner IPs share and GitHub rate-limits
+          # (HTTP 403 "API rate limit exceeded") — that failed an otherwise perfectly
+          # published release on v0.2.2. draft=false is the guarantee we actually need.
+          curl -sS -H "$auth" -H 'Accept: application/vnd.github+json' "$api/tags/$tag" -o /tmp/release.json
+          jq -e '.draft == false' /tmp/release.json >/dev/null \
+            || { echo 'ERROR: release is still a draft'; cat /tmp/release.json; exit 1; }
+          jq -r '.body' /tmp/release.json | grep -q 'xattr -cr' \
+            || { echo 'ERROR: install instructions missing from the release notes'; exit 1; }
+          jq -e '.assets | length >= 5' /tmp/release.json >/dev/null \
+            || { echo 'ERROR: fewer than five assets attached'; exit 1; }
+          echo "OK: release is public (draft=false), with all five downloads and the install instructions"
+
+          # Best-effort: confirm it is visible without auth too. A rate limit here must NOT
+          # fail the job — draft=false above is the real, rate-limit-proof guarantee.
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$api/tags/$tag")
+          echo "unauthenticated visibility check -> HTTP $code"
+          if [ "$code" = "200" ]; then
+            echo "OK: publicly visible without auth"
+          else
+            echo "note: unauth check returned $code (likely a shared-IP rate limit) — draft=false already verified"
+          fi
