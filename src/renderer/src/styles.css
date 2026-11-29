@@ -1584,3 +1584,86 @@ button:disabled {
   line-height: 1.55;
   margin: 14px 0 0;
 }
+
+/* ============ Buy options ============ */
+
+.buy-block {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.buy-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--dim-2);
+  margin-bottom: 10px;
+}
+
+.buy-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.buy-option {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 13px 15px;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.buy-option:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.buy-option-best {
+  border-color: rgba(139, 123, 255, 0.55);
+  background: linear-gradient(160deg, rgba(139, 123, 255, 0.14), var(--panel-2));
+}
+
+.buy-option-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.buy-option-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.buy-option-price {
+  font-size: 15px;
+  font-weight: 680;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.buy-option-note {
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.buy-badge {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(61, 220, 132, 0.14);
+  color: #3ddc84;
+  border: 1px solid rgba(61, 220, 132, 0.32);
+}

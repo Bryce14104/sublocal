@@ -208,13 +208,33 @@
       .step p { color: var(--dim); font-size: 14.5px; }
 
       /* ---------- pricing ---------- */
-      .price-wrap { display: flex; justify-content: center; }
+      .price-wrap {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 24px;
+        max-width: 860px;
+        margin: 0 auto;
+        align-items: start;
+      }
       .price-card {
+        position: relative;
         background: linear-gradient(170deg, var(--panel-2), var(--panel));
-        border: 1px solid rgba(139, 123, 255, 0.35);
-        border-radius: 22px; padding: 40px 38px; max-width: 440px; width: 100%;
-        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+        border: 1px solid var(--border);
+        border-radius: 22px; padding: 40px 34px;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
         text-align: center;
+      }
+      .price-card-best {
+        border-color: rgba(139, 123, 255, 0.5);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(139, 123, 255, 0.12);
+      }
+      .price-ribbon {
+        position: absolute;
+        top: -13px; left: 50%; transform: translateX(-50%);
+        background: linear-gradient(160deg, var(--accent-2), var(--accent));
+        color: #fff; font-size: 11px; font-weight: 650; letter-spacing: 0.3px;
+        padding: 5px 15px; border-radius: 999px; white-space: nowrap;
+        box-shadow: 0 8px 22px rgba(110, 92, 255, 0.4);
       }
       .price-amount { font-size: 52px; font-weight: 720; letter-spacing: -0.03em; }
       .price-amount small { font-size: 16px; font-weight: 500; color: var(--dim); display: block; margin-top: 4px; letter-spacing: 0; }
@@ -280,9 +300,9 @@
 
         <div class="cta-row">
           <a class="btn btn-primary" data-download href="#">Download free</a>
-          <a class="btn btn-ghost" data-checkout href="#">Buy for <span data-price>A$79</span></a>
+          <a class="btn btn-ghost" data-checkout href="#">Buy for <span data-price>A$99.99</span></a>
         </div>
-        <p class="cta-note" data-cta-note>Free to try — 120 minutes of transcription, no account needed.</p>
+        <p class="cta-note" data-cta-note>Free to try — 30 minutes of transcription, no account needed.</p>
         <p class="install-note" data-install-note hidden>
           ⚠️ First launch on macOS or Windows shows a security warning — that's expected for an
           unsigned app. <a href="#install">Here's the 10-second fix</a>.
@@ -428,9 +448,20 @@
         </div>
 
         <div class="price-wrap">
-          <div class="price-card">
-            <div class="price-amount"><span data-price>A$79</span><small>one-time purchase</small></div>
+          <div class="price-card" data-monthly-plan>
+            <div class="price-amount"><span data-price-monthly>A$4.99</span><small>per month, cancel anytime</small></div>
+            <div class="price-includes">
+              <div><span class="tick">✓</span><span>Unlimited transcription</span></div>
+              <div><span class="tick">✓</span><span>All accuracy tiers, including the studio model</span></div>
+              <div><span class="tick">✓</span><span>Every update while you're subscribed</span></div>
+              <div><span class="tick">✓</span><span>macOS, Windows and Linux</span></div>
+            </div>
+            <a class="btn btn-ghost" data-checkout-monthly href="#">Subscribe monthly</a>
+          </div>
 
+          <div class="price-card price-card-best">
+            <div class="price-ribbon" data-best-ribbon>Best value</div>
+            <div class="price-amount"><span data-price>A$99.99</span><small>one-time, yours forever</small></div>
             <div class="price-includes">
               <div><span class="tick">✓</span><span>Unlimited transcription — no per-minute fees</span></div>
               <div><span class="tick">✓</span><span>All accuracy tiers, including the studio model</span></div>
@@ -439,9 +470,8 @@
               <div><span class="tick">✓</span><span>macOS, Windows and Linux</span></div>
               <div><span class="tick">✓</span><span>Works offline, forever</span></div>
             </div>
-
-            <a class="btn btn-primary" data-checkout href="#">Buy SubLocal</a>
-            <p class="price-fine">Try it free first — 120 minutes, no account required.</p>
+            <a class="btn btn-primary" data-checkout href="#">Buy once</a>
+            <p class="price-fine">Cheaper than 20 months of the monthly plan.</p>
           </div>
         </div>
       </div>
@@ -481,7 +511,7 @@
           </details>
           <details>
             <summary>Is there a free trial?</summary>
-            <p>Yes — 120 minutes of transcription, no account or card required. Everything else, including exports, works during the trial.</p>
+            <p>Yes — 30 minutes of transcription, no account or card required. Everything else, including exports, works during the trial.</p>
           </details>
           <details>
             <summary>What if I'm not happy with it?</summary>
@@ -507,14 +537,16 @@
       //  ✏️  EDIT THIS BLOCK — nothing else on the page needs changing.
       // ------------------------------------------------------------------
       const CONFIG = {
-        // Your Polar checkout link (Polar → Catalog → Checkout Links)
+        // Lifetime / one-off checkout link (Polar → Catalog → Checkout Links)
         checkoutUrl: 'https://buy.polar.sh/polar_cl_yGLE4fg5aWNjL6kOnP7repeHE0uEeVkKh70YA05wWzk',
+        price: 'A$99.99',
+        // Monthly subscription checkout link. Leave as '' to hide the monthly plan.
+        checkoutUrlMonthly: '',
+        priceMonthly: 'A$4.99',
         // Where people download the app. A GitHub Releases page works well:
-        // https://github.com/YOURNAME/sublocal/releases/latest
+        // https://github.com/Bryce14104/sublocal/releases/latest
         // Leave as '#' to hide the Download button until you have builds hosted.
         downloadUrl: 'https://github.com/Bryce14104/sublocal/releases/latest',
-        // Shown on the buttons — keep it in sync with your Polar product price
-        price: 'A$79',
         // The address customers should write to
         supportEmail: 'brycehill14104@icloud.com'
       }
@@ -522,6 +554,16 @@
 
       document.querySelectorAll('[data-checkout]').forEach((el) => (el.href = CONFIG.checkoutUrl))
       document.querySelectorAll('[data-price]').forEach((el) => (el.textContent = CONFIG.price))
+      document.querySelectorAll('[data-price-monthly]').forEach((el) => (el.textContent = CONFIG.priceMonthly))
+      document.querySelectorAll('[data-checkout-monthly]').forEach(
+        (el) => (el.href = CONFIG.checkoutUrlMonthly || CONFIG.checkoutUrl)
+      )
+      // No separate subscription link yet? Then don't advertise one.
+      if (!CONFIG.checkoutUrlMonthly) {
+        document.querySelectorAll('[data-monthly-plan]').forEach((el) => el.remove())
+        // "Best value" only means something when there's a plan to compare against.
+        document.querySelectorAll('[data-best-ribbon]').forEach((el) => el.remove())
+      }
       document.querySelectorAll('[data-support]').forEach(
         (el) => (el.href = 'mailto:' + CONFIG.supportEmail)
       )
@@ -535,7 +577,7 @@
       })
       if (!hasDownload) {
         const note = document.querySelector('[data-cta-note]')
-        if (note) note.textContent = 'Buy once, use it forever — a free 120-minute trial is included in the app.'
+        if (note) note.textContent = 'Buy once, use it forever — a free 30-minute trial is included in the app.'
       } else {
         // The unsigned-build warning only matters once there is something to download.
         document.querySelectorAll('[data-install-note]').forEach((el) => el.removeAttribute('hidden'))

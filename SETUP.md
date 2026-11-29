@@ -40,8 +40,9 @@ automatically. No server, no database, nothing to maintain.
    - **Name:** `SubLocal`
    - **Description:** *Local transcription and subtitle editor. Runs entirely on your
      machine — no uploads, no per-minute fees.*
-   - **Pricing:** **One-time purchase**, price **$49 USD**
-   - (Optional) add a second currency price of **A$79 AUD** so Australian buyers see AUD.
+   - **Pricing:** **One-time purchase**, price **A$99.99** (the lifetime plan)
+   - Optionally also create a second product: **Monthly subscription, A$4.99 AUD** — see
+     [Two plans](#two-plans-subscription--lifetime) below
 3. Save. Leave the checkout link handy — you'll need it in step 4.
 
 > **On the price:** $49 USD is a fair, defensible number. The closest comparable,
@@ -71,6 +72,39 @@ This is what makes Polar generate and email keys automatically.
 > the `403` and falls back to a plain validation. You just won't get device counting.
 
 ---
+
+## Two plans: subscription + lifetime
+
+You can sell both at once. The app handles either automatically — a monthly key and a lifetime key
+both unlock the same app.
+
+### In Polar
+
+1. Create a second product: **SubLocal Monthly**, **Subscription**, **A$4.99 AUD / month**.
+2. Give it a **License Keys** benefit. Its own benefit is fine — the app deliberately does **not**
+   send `benefit_id` when validating, so a key from either product unlocks the app. (Polar's
+   `benefit_id` filter exists to stop a key for one product unlocking a *different* product; here
+   every product unlocks this app, so the filter isn't wanted.)
+3. Copy the monthly product's checkout link.
+4. Add it to the ⚙️ CONFIGURE ME block:
+
+```ts
+const CHECKOUT_URL_MONTHLY = process.env.SUBLOCAL_CHECKOUT_URL_MONTHLY || 'https://buy.polar.sh/polar_cl_...'
+const PRICE_LABEL_MONTHLY = process.env.SUBLOCAL_PRICE_LABEL_MONTHLY || 'A$4.99/month'
+```
+
+Leave `CHECKOUT_URL_MONTHLY` empty and the app shows only the one-off option — nothing breaks.
+
+### What happens when a subscription ends
+
+Polar marks the key expired. The app re-checks every few days and, on an explicit "not valid"
+answer, marks the licence inactive. The app keeps working for anything already transcribed; it just
+stops starting new transcriptions.
+
+### On the website
+
+Set `checkoutUrlMonthly` in `site/index.html`. If it's empty, the monthly pricing card is removed
+automatically, so the page can never advertise a plan you can't sell.
 
 ## 4. Copy your three values
 
@@ -213,8 +247,8 @@ All of this is in the Polar dashboard — no code:
 - Past roughly **$1,379/month** in sales, Polar's **$20/mo Pro** plan (3.8% + 40¢) is
   cheaper. Don't switch before then.
 
-**Recommended price:** **$49 USD one-time**, including all v1.x updates. Optionally add
-**A$79 AUD** for Australian buyers.
+**Recommended price:** **A$99.99 AUD one-time**, or **A$4.99 AUD/month**. The lifetime plan
+pays for itself after about 20 months of the monthly plan, which is a fair nudge.
 
 ---
 

@@ -45,8 +45,16 @@ export interface LicenseConfig {
   providerConfigured: boolean
   checkoutUrl: string
   priceLabel: string
+  /** Optional second option: a subscription checkout and its price. */
+  checkoutUrlMonthly: string
+  priceLabelMonthly: string
   offlineKeysSupported: boolean
 }
 
-export const TRIAL_MINUTES = 120
+/**
+ * Free trial length in minutes of audio. 30 is deliberate: enough to transcribe one
+ * podcast episode or a few YouTube videos (so the value is proven), but short enough
+ * that anyone with a real backlog hits the wall while still wanting it.
+ */
+export const TRIAL_MINUTES = 30
 export const KEY_PREFIX = 'SUBL1'

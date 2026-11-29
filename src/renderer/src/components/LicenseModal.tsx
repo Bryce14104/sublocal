@@ -9,7 +9,7 @@ interface Props {
   onClose: () => void
   onActivate: (key: string) => Promise<string | null>
   onDeactivate: () => void
-  onBuy: () => void
+  onBuy: (plan: 'monthly' | 'lifetime') => void
 }
 
 export default function LicenseModal({
@@ -37,7 +37,9 @@ export default function LicenseModal({
     else setKey('')
   }
 
-  const price = config?.priceLabel ?? '$49'
+  const price = config?.priceLabel ?? 'A$99.99'
+  const monthlyPrice = config?.priceLabelMonthly ?? ''
+  const canSubscribe = Boolean(config?.checkoutUrlMonthly)
   const canBuy = Boolean(config?.checkoutUrl)
   const providerName =
     current.provider === 'polar' ? 'Polar' : current.provider === 'offline' ? 'Offline key' : '—'
@@ -57,11 +59,6 @@ export default function LicenseModal({
           <button className="btn-ghost" onClick={onClose}>
             Close
           </button>
-          {!current.licensed && canBuy && (
-            <button className="btn-primary" onClick={onBuy}>
-              Buy for {price}
-            </button>
-          )}
         </div>
       }
     >
@@ -136,13 +133,33 @@ export default function LicenseModal({
             <button className="btn-primary" onClick={submit} disabled={busy || !key.trim()}>
               {busy ? 'Activating…' : 'Activate'}
             </button>
-            {canBuy && (
-              <button className="btn-ghost" onClick={onBuy}>
-                Don&apos;t have a key? Buy for {price}
-              </button>
-            )}
           </div>
-          {!canBuy && (
+
+          {canBuy ? (
+            <div className="buy-block">
+              <div className="buy-title">Don&apos;t have a key yet?</div>
+              <div className="buy-options">
+                {canSubscribe && (
+                  <button className="buy-option" onClick={() => onBuy('monthly')}>
+                    <span className="buy-option-head">
+                      <span className="buy-option-name">Monthly</span>
+                      <span className="buy-option-price">{monthlyPrice}</span>
+                    </span>
+                    <span className="buy-option-note">Cancel anytime</span>
+                  </button>
+                )}
+                <button className="buy-option buy-option-best" onClick={() => onBuy('lifetime')}>
+                  <span className="buy-option-head">
+                    <span className="buy-option-name">
+                      Lifetime {canSubscribe && <span className="buy-badge">Best value</span>}
+                    </span>
+                    <span className="buy-option-price">{price}</span>
+                  </span>
+                  <span className="buy-option-note">Pay once · all v1.x updates · 3 devices</span>
+                </button>
+              </div>
+            </div>
+          ) : (
             <div className="license-note">
               Checkout isn&apos;t configured in this build yet. If you have a key, enter it above.
             </div>

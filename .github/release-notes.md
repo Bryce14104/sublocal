@@ -65,7 +65,7 @@ sudo dpkg -i sublocal_*_amd64.deb
 
 ## First run
 
-1. **Open the app** — you get a free **120-minute trial**, no account or card needed
+1. **Open the app** — you get a free **30-minute trial**, no account or card needed
 2. **Drop in a video or audio file**
 3. **Pick a model** — the first one downloads once (40 MB – 1 GB), then everything works offline
 4. **Transcribe**, tidy up the wording, and export

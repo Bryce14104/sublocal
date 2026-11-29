@@ -184,8 +184,9 @@ function registerIpc(): void {
 
   ipcMain.handle('license:refresh', async () => licenseRefresh())
 
-  ipcMain.handle('license:checkout', async () => {
-    const url = licenseConfig().checkoutUrl
+  ipcMain.handle('license:checkout', async (_e, plan?: 'monthly' | 'lifetime') => {
+    const config = licenseConfig()
+    const url = plan === 'monthly' ? config.checkoutUrlMonthly || config.checkoutUrl : config.checkoutUrl
     if (url) await shell.openExternal(url)
     return url
   })

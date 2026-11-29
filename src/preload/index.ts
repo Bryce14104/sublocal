@@ -51,7 +51,7 @@ const api: Api = {
   activateLicense: (key: string) => ipcRenderer.invoke('license:activate', key),
   deactivateLicense: () => ipcRenderer.invoke('license:deactivate'),
   refreshLicense: () => ipcRenderer.invoke('license:refresh'),
-  openCheckout: () => ipcRenderer.invoke('license:checkout')
+  openCheckout: (plan?: 'monthly' | 'lifetime') => ipcRenderer.invoke('license:checkout', plan)
 }
 
 contextBridge.exposeInMainWorld('api', api)

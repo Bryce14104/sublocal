@@ -166,5 +166,5 @@ export interface Api {
   activateLicense(key: string): Promise<ActivateResult>
   deactivateLicense(): Promise<LicenseState>
   refreshLicense(): Promise<LicenseState>
-  openCheckout(): Promise<string>
+  openCheckout(plan?: 'monthly' | 'lifetime'): Promise<string>
 }

@@ -168,7 +168,7 @@ These are deliberately deferred rather than half-built:
 
 ## Licensing
 
-SubLocal ships with a working licence system: a **free trial** (120 minutes of audio), then a
+SubLocal ships with a working licence system: a **free trial** (30 minutes of audio), then a
 one-time key to keep transcribing. Everything else — playback, editing, exporting — stays
 available, so an expired trial never holds your work hostage.
 

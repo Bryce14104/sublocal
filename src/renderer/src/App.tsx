@@ -577,8 +577,8 @@ export default function App(): React.JSX.Element {
           onClose={() => setShowLicense(false)}
           onActivate={activateLicense}
           onDeactivate={deactivateLicense}
-          onBuy={() => {
-            void window.api.openCheckout()
+          onBuy={(plan) => {
+            void window.api.openCheckout(plan)
           }}
         />
       )}

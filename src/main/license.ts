@@ -47,13 +47,27 @@ const PUBLIC_KEY_B64 = 'MCowBQYDK2VwAyEAgeLAgnviCLRXLaIey4Np5lnU29OjOFvI5VSrx38i
 // ---------------------------------------------------------------------------
 /** Polar → Settings → Identifiers → Organization ID */
 const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || '2917fbb2-c55b-4bef-90fa-1c391c12abe4'
-/** Polar → Catalog → Benefits → your License Keys benefit → ID */
+/**
+ * Polar → Catalog → Benefits → your License Keys benefit → ID.
+ *
+ * Used only to decide whether Polar is configured. It is deliberately NOT sent when
+ * validating a key, so keys from any of your products — e.g. the monthly plan and the
+ * lifetime plan, which have separate benefits — all unlock the same app. (Polar's
+ * benefit_id filter exists to stop a key for one product unlocking a *different*
+ * product; here every product unlocks this app, so the filter is not wanted.)
+ */
 const POLAR_BENEFIT_ID = process.env.SUBLOCAL_POLAR_BENEFIT_ID || '6d9cdfce-b2fc-46bf-b4fd-c2b9e56b62cb'
-/** Your Polar checkout link (Product → Share → Copy checkout link) */
+/** Lifetime / one-off checkout link (Product → Share → Copy checkout link) */
 const CHECKOUT_URL =
   process.env.SUBLOCAL_CHECKOUT_URL || 'https://buy.polar.sh/polar_cl_yGLE4fg5aWNjL6kOnP7repeHE0uEeVkKh70YA05wWzk'
-/** Shown on the Buy button. Set the same price in your Polar product. */
-const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$79'
+/** Price shown for the one-off option. Keep this in sync with your Polar product. */
+const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$99.99'
+/**
+ * Optional monthly subscription checkout link. Leave empty to show only the one-off
+ * option. Set this once the monthly product exists in Polar.
+ */
+const CHECKOUT_URL_MONTHLY = process.env.SUBLOCAL_CHECKOUT_URL_MONTHLY || ''
+const PRICE_LABEL_MONTHLY = process.env.SUBLOCAL_PRICE_LABEL_MONTHLY || 'A$4.99/month'
 
 /** Polar API host. Use https://sandbox-api.polar.sh while testing. */
 const POLAR_API = process.env.SUBLOCAL_POLAR_API || 'https://api.polar.sh'
@@ -326,6 +340,8 @@ export function getConfig(): LicenseConfig {
     providerConfigured: POLAR_CONFIGURED,
     checkoutUrl: CHECKOUT_URL,
     priceLabel: PRICE_LABEL,
+    checkoutUrlMonthly: CHECKOUT_URL_MONTHLY,
+    priceLabelMonthly: PRICE_LABEL_MONTHLY,
     offlineKeysSupported: true
   }
 }
@@ -400,7 +416,6 @@ export async function activate(rawKey: string): Promise<ActivateResult> {
       const validated = await polarPost('/v1/customer-portal/license-keys/validate', {
         key,
         organization_id: POLAR_ORGANIZATION_ID,
-        benefit_id: POLAR_BENEFIT_ID,
         conditions: polarConditions()
       })
       if (validated.status === 200) {
@@ -475,7 +490,6 @@ export async function refresh(): Promise<LicenseState> {
   const res = await polarPost('/v1/customer-portal/license-keys/validate', {
     key,
     organization_id: POLAR_ORGANIZATION_ID,
-    benefit_id: POLAR_BENEFIT_ID,
     activation_id: lic.instanceId,
     conditions: polarConditions()
   })
