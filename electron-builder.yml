@@ -15,6 +15,10 @@ files:
   - '!tsconfig*.json'
   - '!release/**'
   - '!dist/**'
+  # onnxruntime-web is the BROWSER (WASM/WebGPU) backend, ~140 MB. This app runs
+  # Whisper in the Electron main process, which uses onnxruntime-node instead.
+  # Verified: transformers.js transcribes fine with onnxruntime-web absent.
+  - '!**/node_modules/onnxruntime-web/**'
 
 asarUnpack:
   - '**/node_modules/ffmpeg-static/**'
