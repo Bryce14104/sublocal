@@ -11,6 +11,7 @@ files:
   - '!**/*.map'
   - '!src/**'
   - '!scripts/**'
+  - '!test/**'
   - '!electron.vite.config.*'
   - '!tsconfig*.json'
   - '!release/**'

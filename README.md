@@ -71,6 +71,9 @@ Renderer (React)  ──IPC──▶  Main process
 ```bash
 npm install
 npm run dev
+
+npm test                 # unit tests (node:test) for the shared format / timing / vocabulary logic
+npm run typecheck        # type-check main, renderer and tests
 ```
 
 > This npm version blocks package install scripts by default. The required approvals are already
@@ -135,6 +138,7 @@ src/
   preload/    contextBridge API exposed to the renderer
   renderer/   React UI
   shared/     types + formatting/export/licence logic (used by both processes)
+test/         unit tests for the shared logic (run with `npm test`)
 site/
   index.html  the marketing/landing page (static, no build step)
 scripts/
