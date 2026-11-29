@@ -123,6 +123,35 @@
       .cta-row { display: flex; gap: 13px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
       .cta-note { font-size: 13px; color: var(--dim-2); }
 
+      .install-note {
+        font-size: 13px;
+        color: var(--gold);
+        margin-top: 16px;
+        background: rgba(245, 185, 66, 0.09);
+        border: 1px solid rgba(245, 185, 66, 0.32);
+        border-radius: 10px;
+        padding: 10px 15px;
+        display: inline-block;
+        max-width: 640px;
+      }
+      .install-note a { color: var(--gold); font-weight: 600; }
+
+      .cmd {
+        margin: 12px 0 0;
+        background: #05070b;
+        border: 1px solid var(--border-soft);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        color: #c8d2e4;
+        overflow-x: auto;
+        white-space: pre;
+        user-select: all;
+        cursor: text;
+      }
+
       /* ---------- screenshot ---------- */
       .shot {
         margin: 56px auto 0; max-width: 1040px;
@@ -254,6 +283,10 @@
           <a class="btn btn-ghost" data-checkout href="#">Buy for <span data-price>A$79</span></a>
         </div>
         <p class="cta-note" data-cta-note>Free to try — 120 minutes of transcription, no account needed.</p>
+        <p class="install-note" data-install-note hidden>
+          ⚠️ First launch on macOS or Windows shows a security warning — that's expected for an
+          unsigned app. <a href="#install">Here's the 10-second fix</a>.
+        </p>
       </div>
 
       <div class="wrap">
@@ -262,6 +295,53 @@
         </div>
       </div>
     </header>
+
+    <section id="install" style="background: var(--bg-2); border-block: 1px solid var(--border-soft)">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow">Installing</div>
+          <h2>macOS and Windows will warn you the first time.</h2>
+          <p>
+            These builds aren't code-signed yet — certificates cost a few hundred dollars a year — so
+            macOS and Windows show a security warning on first launch. <strong>This is expected.</strong>
+            The app isn't damaged and it isn't a virus. Every build is produced automatically by our
+            <a href="https://github.com/Bryce14104/sublocal/actions">public CI workflow</a>, so you can
+            see exactly how it was made.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="ico">🍎</div>
+            <h3>macOS</h3>
+            <p><strong>Option A:</strong> right-click the app → <strong>Open</strong> → <strong>Open</strong> again.</p>
+            <p style="margin-top: 14px">
+              <strong>Option B</strong> — if it says <em>"damaged"</em>, open <strong>Terminal</strong> and run:
+            </p>
+            <pre class="cmd">xattr -cr /Applications/SubLocal.app</pre>
+          </div>
+
+          <div class="card">
+            <div class="ico">🪟</div>
+            <h3>Windows</h3>
+            <p>You'll see <strong>"Windows protected your PC"</strong>.</p>
+            <p style="margin-top: 14px">
+              Click <strong>More info</strong>, then <strong>Run anyway</strong>.
+            </p>
+          </div>
+
+          <div class="card">
+            <div class="ico">🐧</div>
+            <h3>Linux</h3>
+            <p>AppImage:</p>
+            <pre class="cmd">chmod +x SubLocal-*.AppImage
+./SubLocal-*.AppImage</pre>
+            <p style="margin-top: 14px">Or the Debian package:</p>
+            <pre class="cmd">sudo dpkg -i sublocal_*_amd64.deb</pre>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <section>
       <div class="wrap">
@@ -376,6 +456,14 @@
 
         <div class="faq">
           <details open>
+            <summary>macOS says the app is damaged, or Windows warns me. Is it safe?</summary>
+            <p>
+              Yes. These builds aren't code-signed yet, so both operating systems warn you the first
+              time you open them. It doesn't mean anything is wrong with the app. See
+              <a href="#install">Installing</a> above for the exact steps — it takes about ten seconds.
+            </p>
+          </details>
+          <details open>
             <summary>Does my audio get uploaded anywhere?</summary>
             <p>No. SubLocal runs the speech model on your own computer. Your recordings never leave your machine, and there's no account or cloud storage involved.</p>
           </details>
@@ -448,6 +536,9 @@
       if (!hasDownload) {
         const note = document.querySelector('[data-cta-note]')
         if (note) note.textContent = 'Buy once, use it forever — a free 120-minute trial is included in the app.'
+      } else {
+        // The unsigned-build warning only matters once there is something to download.
+        document.querySelectorAll('[data-install-note]').forEach((el) => el.removeAttribute('hidden'))
       }
 
       document.getElementById('year').textContent = new Date().getFullYear()
