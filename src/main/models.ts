@@ -2,8 +2,9 @@ import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { dirname, join } from 'node:path'
-import { once } from 'node:events'
 import type { ModelInfo, ModelDownloadProgress } from '@shared/types'
 
 /**
@@ -214,17 +215,30 @@ export async function downloadModel(
     const res = await fetch(file.url)
     if (!res.ok || !res.body) throw new Error(`Failed to download ${file.rel} (${res.status})`)
     const ws = createWriteStream(tmp)
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-      ws.write(Buffer.from(chunk))
-      received += chunk.length
-      onProgress({
-        key,
-        progress: total ? Math.min(99, Math.round((received / total) * 100)) : 0,
-        message: `Downloading ${file.rel.split('/').pop()}`
-      })
+    try {
+      // Stream through pipeline so backpressure is respected and write errors are
+      // surfaced. A manual `ws.write()` loop buffers the whole file in memory when
+      // the disk can't keep up — a real risk for the ~1 GB large-v3 model.
+      await pipeline(
+        Readable.fromWeb(res.body as any),
+        async function* (source: AsyncIterable<Uint8Array>) {
+          for await (const chunk of source) {
+            received += chunk.length
+            onProgress({
+              key,
+              progress: total ? Math.min(99, Math.round((received / total) * 100)) : 0,
+              message: `Downloading ${file.rel.split('/').pop()}`
+            })
+            yield Buffer.from(chunk)
+          }
+        },
+        ws
+      )
+    } catch (err) {
+      // Don't leave a partial file behind for the next (resumed) download to trip over.
+      await rm(tmp, { force: true }).catch(() => {})
+      throw err
     }
-    ws.end()
-    await once(ws, 'finish')
     await rename(tmp, dest)
   }
 

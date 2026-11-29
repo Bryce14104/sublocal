@@ -37,7 +37,31 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null
 
+/**
+ * Paths the renderer is allowed to stream over the media:// scheme. Only the file and
+ * folder pickers (and drop handling) add to it, so the scheme can't be turned into a
+ * general-purpose local file reader by anything that ends up running in the renderer.
+ */
+const allowedMedia = new Set<string>()
+
+const MEDIA_EXT = new Set([
+  'mp4',
+  'mov',
+  'mkv',
+  'webm',
+  'avi',
+  'm4v',
+  'mp3',
+  'wav',
+  'm4a',
+  'aac',
+  'flac',
+  'ogg',
+  'opus'
+])
+
 function toMedia(path: string): OpenedMedia {
+  allowedMedia.add(path)
   return {
     path,
     url: `media://local/?p=${encodeURIComponent(path)}`,
@@ -46,10 +70,7 @@ function toMedia(path: string): OpenedMedia {
 }
 
 const MEDIA_FILTERS = [
-  {
-    name: 'Media',
-    extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus']
-  },
+  { name: 'Media', extensions: [...MEDIA_EXT] },
   { name: 'All files', extensions: ['*'] }
 ]
 
@@ -107,10 +128,16 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('fs:scanMedia', async (_e, dir: string): Promise<OpenedMedia[]> => {
-    const MEDIA_EXT = new Set([
-      'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus'
-    ])
-    const { readdir } = await import('node:fs/promises')
+    const { readdir, stat } = await import('node:fs/promises')
+
+    // A single dropped file arrives here too; register it directly so its media://
+    // URL is allowed to stream (see allowedMedia above).
+    try {
+      if ((await stat(dir)).isFile()) return [toMedia(dir)]
+    } catch {
+      /* not a file — fall through to the directory walk */
+    }
+
     const found: string[] = []
     const walk = async (d: string, depth: number): Promise<void> => {
       if (depth > 2 || found.length > 2000) return
@@ -168,7 +195,12 @@ function registerIpc(): void {
       if (!event.sender.isDestroyed()) event.sender.send('transcribe:progress', p)
     }
     const result = await transcribeFile(options.path, options, send)
-    await recordUsage(result.duration / 60)
+    // Bookkeeping must never turn a successful transcription into a failure.
+    try {
+      await recordUsage(result.duration / 60)
+    } catch (err) {
+      console.error('Failed to record trial usage:', err)
+    }
     return result
   })
 
@@ -252,7 +284,9 @@ app.whenReady().then(() => {
   protocol.handle('media', (request) => {
     const url = new URL(request.url)
     const p = decodeURIComponent(url.searchParams.get('p') ?? '')
-    if (!p) return new Response('Not found', { status: 404 })
+    // Only stream paths the user actually opened, so this scheme can't read arbitrary
+    // files from disk.
+    if (!p || !allowedMedia.has(p)) return new Response('Not found', { status: 404 })
     // Forward the incoming headers so Range requests work (needed for video seeking).
     return net.fetch(pathToFileURL(p).toString(), { headers: request.headers })
   })

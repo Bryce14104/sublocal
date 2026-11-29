@@ -137,10 +137,24 @@ export function probeVideo(inputPath: string): Promise<VideoInfo> {
   return new Promise((resolve) => {
     const proc = spawn(resolveFfmpeg(), ['-hide_banner', '-i', inputPath])
     let stderr = ''
+    let settled = false
+    const finish = (info: VideoInfo): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(info)
+    }
+    // `ffmpeg -i` exits almost immediately. If it somehow hangs, fall back to the
+    // defaults instead of wedging the burn-in forever.
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL')
+      finish({ width: 1920, height: 1080, duration: 0 })
+    }, 15000)
     proc.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString()
     })
-    const finish = (): void => {
+    proc.on('error', () => finish({ width: 1920, height: 1080, duration: 0 }))
+    proc.on('close', () => {
       const vi = stderr.indexOf('Video:')
       const slice = vi >= 0 ? stderr.slice(vi) : stderr
       const dim = /,\s*(\d{2,5})x(\d{2,5})[\s,\[]/.exec(slice)
@@ -151,10 +165,8 @@ export function probeVideo(inputPath: string): Promise<VideoInfo> {
       if (/rotation of (-?90|270)|rotate\s*[:=]?\s*(-?90|270)/i.test(slice)) {
         ;[width, height] = [height, width]
       }
-      resolve({ width, height, duration: d ? hms(d[1], d[2], d[3]) : 0 })
-    }
-    proc.on('error', () => resolve({ width: 1920, height: 1080, duration: 0 }))
-    proc.on('close', finish)
+      finish({ width, height, duration: d ? hms(d[1], d[2], d[3]) : 0 })
+    })
   })
 }
 

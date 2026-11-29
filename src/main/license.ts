@@ -1,7 +1,7 @@
 import { app, safeStorage } from 'electron'
 import { createPublicKey, verify as cryptoVerify, randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   KEY_PREFIX,
@@ -117,15 +117,23 @@ function storePath(): string {
 
 async function load(): Promise<Store> {
   if (cache) return cache
+  const path = storePath()
   try {
-    const raw = await readFile(storePath(), 'utf8')
+    const raw = await readFile(path, 'utf8')
     const parsed = JSON.parse(raw) as Partial<Store>
     cache = {
       installId: parsed.installId || randomUUID(),
       trialMinutesUsed: typeof parsed.trialMinutesUsed === 'number' ? parsed.trialMinutesUsed : 0,
       license: parsed.license
     }
-  } catch {
+  } catch (err) {
+    // A missing file is normal on first run. A file we cannot parse means the store
+    // was damaged — keep a copy so a customer's licence can be recovered by hand,
+    // then start fresh.
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      await rename(path, `${path}.corrupt-${Date.now()}`).catch(() => {})
+      console.error('Licence store could not be read; starting a fresh one:', err)
+    }
     cache = { installId: randomUUID(), trialMinutesUsed: 0 }
     await save()
   }
@@ -136,7 +144,12 @@ async function save(): Promise<void> {
   if (!cache) return
   const path = storePath()
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, JSON.stringify(cache, null, 2), 'utf8')
+  // Write to a temp file then rename it into place: rename is atomic, so a crash or
+  // power loss can never leave a half-written store (which would lose the licence
+  // and reset the trial).
+  const tmp = `${path}.tmp`
+  await writeFile(tmp, JSON.stringify(cache, null, 2), 'utf8')
+  await rename(tmp, path)
 }
 
 function encryptKey(key: string): { key: string; encrypted: boolean } {
@@ -280,6 +293,11 @@ function polarErrorMessage(data: any, fallback: string): string {
 
 function computeState(store: Store, opts: { stale?: boolean; message?: string } = {}): LicenseState {
   const trialLeft = Math.max(0, TRIAL_MINUTES - store.trialMinutesUsed)
+  // Display maths: round the *remaining* minutes up and derive "used" from it, so the
+  // two always sum to the limit and "0 left" lines up exactly with being blocked. A
+  // plain round() could show "0 minutes left" while transcription was still allowed.
+  const trialMinutesLeft = Math.ceil(trialLeft)
+  const trialMinutesUsed = Math.max(0, TRIAL_MINUTES - trialMinutesLeft)
   const lic = store.license
   const base = {
     key: null as string | null,
@@ -289,9 +307,9 @@ function computeState(store: Store, opts: { stale?: boolean; message?: string } 
     issuedAt: lic?.activatedAt ?? null,
     expiresAt: lic?.expiresAt ?? null,
     major: lic?.major ?? null,
-    trialMinutesUsed: Math.round(store.trialMinutesUsed),
+    trialMinutesUsed,
     trialMinutesLimit: TRIAL_MINUTES,
-    trialMinutesLeft: Math.round(trialLeft),
+    trialMinutesLeft,
     stale: opts.stale,
     message: opts.message
   }
@@ -414,11 +432,14 @@ export async function activate(rawKey: string): Promise<ActivateResult> {
 
     // 403 usually means the benefit has no activation limit configured. Fall back to a
     // plain validation so the app still works without device counting.
+    //
+    // Send no `conditions` here: Polar ties conditions to the activation that recorded
+    // them, and this path has no activation id. Sending them can make an otherwise
+    // valid, activation-limit-free key (e.g. a subscription) fail to validate.
     if (activated.status === 403) {
       const validated = await polarPost('/v1/customer-portal/license-keys/validate', {
         key,
-        organization_id: POLAR_ORGANIZATION_ID,
-        conditions: polarConditions()
+        organization_id: POLAR_ORGANIZATION_ID
       })
       if (validated.status === 200) {
         store.license = {
@@ -489,12 +510,16 @@ export async function refresh(): Promise<LicenseState> {
   const ageDays = (Date.now() - lic.lastValidatedAt) / 86400000
   if (ageDays < REVALIDATE_AFTER_DAYS) return computeState(store)
 
-  const res = await polarPost('/v1/customer-portal/license-keys/validate', {
-    key,
-    organization_id: POLAR_ORGANIZATION_ID,
-    activation_id: lic.instanceId,
-    conditions: polarConditions()
-  })
+  const body: Record<string, unknown> = { key, organization_id: POLAR_ORGANIZATION_ID }
+  // Conditions must match the activation that recorded them, so only send them with
+  // the activation id. Keys activated without an id (no activation limit) validate
+  // with just the key and organisation.
+  if (lic.instanceId) {
+    body.activation_id = lic.instanceId
+    body.conditions = polarConditions()
+  }
+
+  const res = await polarPost('/v1/customer-portal/license-keys/validate', body)
 
   if (res.status === 200) {
     lic.lastValidatedAt = Date.now()
