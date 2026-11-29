@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import Modal from './Modal'
 
@@ -17,12 +17,21 @@ get hub => GitHub`
 export default function VocabularyModal({ value, hasSegments, onSave, onApply, onClose }: Props): React.JSX.Element {
   const [text, setText] = useState(value)
   const [msg, setMsg] = useState<string | null>(null)
+  const msgTimer = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (msgTimer.current !== null) window.clearTimeout(msgTimer.current)
+    },
+    []
+  )
 
   const apply = (): void => {
     onSave(text)
     const n = onApply(text)
     setMsg(n ? `Fixed ${n} segment${n === 1 ? '' : 's'}` : 'No corrections needed')
-    window.setTimeout(() => setMsg(null), 4000)
+    if (msgTimer.current !== null) window.clearTimeout(msgTimer.current)
+    msgTimer.current = window.setTimeout(() => setMsg(null), 4000)
   }
 
   return (

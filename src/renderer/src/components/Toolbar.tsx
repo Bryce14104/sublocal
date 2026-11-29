@@ -77,7 +77,9 @@ export default function Toolbar({
   onManageModels
 }: Props): React.JSX.Element {
   const selectedModel = models.find((m) => m.key === model)
-  const isMultilingual = selectedModel?.multilingual ?? true
+  // Before the model list has loaded, fall back to the key convention: the ".en"
+  // variants are English-only, everything else is multilingual.
+  const isMultilingual = selectedModel?.multilingual ?? !model.endsWith('.en')
 
   return (
     <header className="header">

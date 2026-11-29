@@ -157,12 +157,21 @@ export default function TranscriptEditor({
   const [replace, setReplace] = useState('')
   const [matchCase, setMatchCase] = useState(false)
   const [findMsg, setFindMsg] = useState<string | null>(null)
+  const findTimer = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (findTimer.current !== null) window.clearTimeout(findTimer.current)
+    },
+    []
+  )
 
   const runReplace = (): void => {
     if (!find) return
     const n = onReplaceAll(find, replace, matchCase)
     setFindMsg(n ? `Replaced ${n} occurrence${n === 1 ? '' : 's'}` : 'No matches')
-    window.setTimeout(() => setFindMsg(null), 3500)
+    if (findTimer.current !== null) window.clearTimeout(findTimer.current)
+    findTimer.current = window.setTimeout(() => setFindMsg(null), 3500)
   }
 
   return (

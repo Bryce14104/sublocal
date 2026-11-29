@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type * as React from 'react'
 import type { BatchItemProgress, ExportFormat, ExportOptions, ModelInfo, OpenedMedia } from '@shared/types'
 import Modal from './Modal'
@@ -36,48 +36,59 @@ export default function BatchModal({
   const [format, setFormat] = useState<Exclude<ExportFormat, 'csv' | 'fcpxml'>>('srt')
   const [items, setItems] = useState<Record<string, BatchItemProgress>>({})
   const [running, setRunning] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
-  const orderRef = useRef<string[]>([])
 
   useEffect(() => {
     const off = window.api.onBatchProgress((p) => {
       setItems((prev) => ({ ...prev, [p.path]: p }))
-      if (!orderRef.current.includes(p.path)) orderRef.current.push(p.path)
     })
     return off
   }, [])
 
   const addFiles = async (): Promise<void> => {
-    const opened = await window.api.openMediaMulti()
-    if (opened.length) {
-      setFiles((prev) => {
-        const seen = new Set(prev.map((f) => f.path))
-        return [...prev, ...opened.filter((o) => !seen.has(o.path))]
-      })
+    try {
+      const opened = await window.api.openMediaMulti()
+      if (opened.length) {
+        setFiles((prev) => {
+          const seen = new Set(prev.map((f) => f.path))
+          return [...prev, ...opened.filter((o) => !seen.has(o.path))]
+        })
+      }
+    } catch (err) {
+      setRunError(`Could not add files: ${(err as Error).message ?? err}`)
     }
   }
 
   const addFolder = async (): Promise<void> => {
-    const dir = await window.api.pickDirectory('Choose a folder of videos')
-    if (!dir) return
-    const found = await window.api.scanMedia(dir)
-    setFiles((prev) => {
-      const seen = new Set(prev.map((f) => f.path))
-      return [...prev, ...found.filter((o) => !seen.has(o.path))]
-    })
+    try {
+      const dir = await window.api.pickDirectory('Choose a folder of videos')
+      if (!dir) return
+      const found = await window.api.scanMedia(dir)
+      setFiles((prev) => {
+        const seen = new Set(prev.map((f) => f.path))
+        return [...prev, ...found.filter((o) => !seen.has(o.path))]
+      })
+    } catch (err) {
+      setRunError(`Could not read that folder: ${(err as Error).message ?? err}`)
+    }
   }
 
   const chooseOutput = async (): Promise<void> => {
-    const dir = await window.api.pickDirectory('Choose an output folder')
-    if (dir) setOutputDir(dir)
+    try {
+      const dir = await window.api.pickDirectory('Choose an output folder')
+      if (dir) setOutputDir(dir)
+    } catch (err) {
+      setRunError(`Could not choose that folder: ${(err as Error).message ?? err}`)
+    }
   }
 
   const start = async (): Promise<void> => {
     if (!files.length || !outputDir) return
     setRunning(true)
+    setStopping(false)
     setItems({})
     setRunError(null)
-    orderRef.current = []
     try {
       await window.api.runBatch({
         files: files.map((f) => f.path),
@@ -102,6 +113,9 @@ export default function BatchModal({
   }
 
   const cancel = async (): Promise<void> => {
+    // The main process finishes the file it is on, then stops — so show that we're
+    // stopping and let the user close the dialog rather than appear frozen.
+    setStopping(true)
     await window.api.cancelBatch()
   }
 
@@ -113,7 +127,7 @@ export default function BatchModal({
     <Modal
       title="Batch queue"
       subtitle="Transcribe many files in one go — perfect for an overnight run."
-      onClose={running ? () => {} : onClose}
+      onClose={running && !stopping ? () => {} : onClose}
       width={760}
       footer={
         <>
@@ -122,7 +136,7 @@ export default function BatchModal({
             {Object.keys(items).length ? ` · ${done} done${errors ? `, ${errors} failed` : ''}` : ''}
           </span>
           <div className="modal-foot-actions">
-            {running ? (
+            {running && !stopping ? (
               <button className="btn-ghost" onClick={cancel}>
                 Stop
               </button>
@@ -132,7 +146,7 @@ export default function BatchModal({
               </button>
             )}
             <button className="btn-primary" onClick={start} disabled={running || !files.length || !outputDir}>
-              {running ? 'Working…' : 'Start batch'}
+              {running ? (stopping ? 'Stopping…' : 'Working…') : 'Start batch'}
             </button>
           </div>
         </>

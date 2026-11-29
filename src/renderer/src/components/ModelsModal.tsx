@@ -26,10 +26,18 @@ export default function ModelsModal({
   onClose,
   lastEvent
 }: Props): React.JSX.Element {
-  const [busyKey, setBusyKey] = useState<string | null>(null)
+  // A Set, not a single key: several models can be downloading at once, and finishing
+  // one must not clear another's progress UI.
+  const [busy, setBusy] = useState<Set<string>>(new Set())
 
   useEffect(() => {
-    if (lastEvent?.done || lastEvent?.error) setBusyKey(null)
+    if (!lastEvent || !(lastEvent.done || lastEvent.error)) return
+    setBusy((prev) => {
+      if (!prev.has(lastEvent.key)) return prev
+      const next = new Set(prev)
+      next.delete(lastEvent.key)
+      return next
+    })
   }, [lastEvent])
 
   const grouped = useMemo(() => {
@@ -66,7 +74,7 @@ export default function ModelsModal({
             <div className="models-group-title">{tier}</div>
             {list.map((m) => {
               const p = progress[m.key]
-              const downloading = busyKey === m.key && p != null && p < 100
+              const downloading = busy.has(m.key) && p != null && p < 100
               const isSelected = m.key === selected
               return (
                 <div key={m.key} className={`model-row${isSelected ? ' model-row-selected' : ''}`}>
@@ -117,7 +125,7 @@ export default function ModelsModal({
                       <button
                         className="chip chip-accent"
                         onClick={() => {
-                          setBusyKey(m.key)
+                          setBusy((prev) => new Set(prev).add(m.key))
                           onDownload(m.key)
                         }}
                       >

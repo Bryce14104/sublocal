@@ -33,6 +33,10 @@ export default function ExportModal({
   onClose
 }: Props): React.JSX.Element {
   const [format, setFormat] = useState<ExportFormat>(defaultFormat)
+  // Local text mirrors so a field can be edited/emptied freely; the numeric option is
+  // only updated when it parses, and clamped on blur.
+  const [charsText, setCharsText] = useState(String(options.maxCharsPerLine))
+  const [linesText, setLinesText] = useState(String(options.maxLinesPerCaption))
   const timed = format === 'srt' || format === 'vtt'
   const showTimestampToggle = format === 'txt' || format === 'md'
 
@@ -43,6 +47,27 @@ export default function ExportModal({
   }, [format, options, segments, mediaName])
 
   const set = (patch: Partial<ExportOptions>): void => onOptions({ ...options, ...patch })
+
+  const editChars = (raw: string): void => {
+    setCharsText(raw)
+    const n = Number(raw)
+    if (raw.trim() !== '' && Number.isFinite(n) && n > 0) set({ maxCharsPerLine: n })
+  }
+  const clampChars = (): void => {
+    const n = Math.min(80, Math.max(12, Math.round(Number(charsText) || 42)))
+    set({ maxCharsPerLine: n })
+    setCharsText(String(n))
+  }
+  const editLines = (raw: string): void => {
+    setLinesText(raw)
+    const n = Number(raw)
+    if (raw.trim() !== '' && Number.isFinite(n) && n > 0) set({ maxLinesPerCaption: n })
+  }
+  const clampLines = (): void => {
+    const n = Math.min(4, Math.max(1, Math.round(Number(linesText) || 2)))
+    set({ maxLinesPerCaption: n })
+    setLinesText(String(n))
+  }
 
   return (
     <Modal
@@ -88,8 +113,9 @@ export default function ExportModal({
                   type="number"
                   min={12}
                   max={80}
-                  value={options.maxCharsPerLine}
-                  onChange={(e) => set({ maxCharsPerLine: Number(e.target.value) })}
+                  value={charsText}
+                  onChange={(e) => editChars(e.target.value)}
+                  onBlur={clampChars}
                 />
               </label>
               <label className="opt-row">
@@ -98,8 +124,9 @@ export default function ExportModal({
                   type="number"
                   min={1}
                   max={4}
-                  value={options.maxLinesPerCaption}
-                  onChange={(e) => set({ maxLinesPerCaption: Number(e.target.value) })}
+                  value={linesText}
+                  onChange={(e) => editLines(e.target.value)}
+                  onBlur={clampLines}
                 />
               </label>
             </div>

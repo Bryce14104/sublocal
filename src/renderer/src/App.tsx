@@ -81,14 +81,31 @@ export default function App(): React.JSX.Element {
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const idRef = useRef(1)
+  // Latest media/model, so an async result can tell whether the thing it was
+  // computed for is still on screen when it resolves.
+  const mediaRef = useRef<OpenedMedia | null>(null)
+  const modelRef = useRef(model)
+  const flashTimer = useRef<number | null>(null)
   const busy = working !== null
   const captionStyle = CAPTION_STYLES[styleKey] ?? DEFAULT_CAPTION_STYLE
   const isAudio = media ? /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i.test(media.name) : false
 
   const flash = useCallback((text: string) => {
     setNotice(text)
-    window.setTimeout(() => setNotice((n) => (n === text ? null : n)), 5000)
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+    flashTimer.current = window.setTimeout(() => setNotice((n) => (n === text ? null : n)), 5000)
   }, [])
+
+  useEffect(() => {
+    modelRef.current = model
+  }, [model])
+
+  useEffect(
+    () => () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
+    },
+    []
+  )
 
   // --- persistence ---
   useEffect(() => {
@@ -107,20 +124,33 @@ export default function App(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    void refreshModels().then((list) => {
-      if (list.length && !list.some((m) => m.key === model && m.cached)) {
-        const firstCached = list.find((m) => m.cached)
-        if (firstCached) setModel(firstCached.key)
-      }
-    })
+    const initialModel = model
+    void refreshModels()
+      .then((list) => {
+        // Only auto-pick a cached model if the user hasn't already chosen one while
+        // the model list was loading.
+        if (modelRef.current !== initialModel) return
+        if (list.length && !list.some((m) => m.key === model && m.cached)) {
+          const firstCached = list.find((m) => m.cached)
+          if (firstCached) setModel(firstCached.key)
+        }
+      })
+      .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Licence: load state, then quietly re-check any provider licence in the background.
+  // Licence: load local state and config, then quietly re-check any provider licence in
+  // the background. Sequenced so the (possibly networked) refresh always wins over the
+  // local read rather than racing it.
   useEffect(() => {
-    void window.api.licenseState().then(setLicense)
-    void window.api.licenseConfig().then(setLicenseCfg)
-    void window.api.refreshLicense().then(setLicense)
+    void Promise.all([window.api.licenseState(), window.api.licenseConfig()])
+      .then(([state, cfg]) => {
+        setLicense(state)
+        setLicenseCfg(cfg)
+        return window.api.refreshLicense()
+      })
+      .then(setLicense)
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -142,7 +172,7 @@ export default function App(): React.JSX.Element {
       setModelEvent(p)
       setModelProgress((prev) => ({ ...prev, [p.key]: p.progress }))
       if (p.done || p.error) {
-        void refreshModels()
+        void refreshModels().catch(() => {})
         flash(p.error ? `Download failed: ${p.error}` : 'Model downloaded')
       }
     })
@@ -153,10 +183,11 @@ export default function App(): React.JSX.Element {
     if (!segments.length) return null
     const hit = segments.find((s) => currentTime >= s.start && currentTime <= s.end)
     if (hit) return hit.id
+    // Don't assume the list is sorted — manual timing edits can reorder it, and an
+    // early break would then stop before the real preceding segment.
     let prev: TranscriptSegment | null = null
     for (const s of segments) {
-      if (s.start <= currentTime) prev = s
-      else break
+      if (s.start <= currentTime && (prev === null || s.start >= prev.start)) prev = s
     }
     return prev?.id ?? null
   }, [segments, currentTime])
@@ -172,6 +203,7 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadMedia = useCallback((opened: OpenedMedia) => {
+    mediaRef.current = opened
     setMedia(opened)
     setSegments([])
     setWordLevel(false)
@@ -181,15 +213,26 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const pickFile = useCallback(async () => {
-    const opened = await window.api.openMedia()
-    if (opened) loadMedia(opened)
-  }, [loadMedia])
+    if (busy) return
+    try {
+      const opened = await window.api.openMedia()
+      if (opened) loadMedia(opened)
+    } catch (err) {
+      flash(`Could not open the file picker: ${(err as Error).message ?? err}`)
+    }
+  }, [busy, loadMedia, flash])
 
   const onDrop = useCallback(
     async (e: React.DragEvent) => {
       e.preventDefault()
       const files = Array.from(e.dataTransfer.files ?? [])
       if (!files.length) return
+      // Swapping the loaded file mid-job would let the running transcription's result
+      // land on the wrong media, so wait until it finishes.
+      if (busy) {
+        flash('Finish or cancel the current job before opening another file.')
+        return
+      }
       const opened: OpenedMedia[] = []
       for (const f of files) {
         let p = ''
@@ -199,17 +242,23 @@ export default function App(): React.JSX.Element {
           /* ignore */
         }
         if (!p) continue
-        const scanned = await window.api.scanMedia(p)
-        if (scanned.length) opened.push(...scanned)
-        else opened.push({ path: p, url: `media://local/?p=${encodeURIComponent(p)}`, name: f.name })
+        try {
+          opened.push(...(await window.api.scanMedia(p)))
+        } catch {
+          /* skip anything we can't read */
+        }
+      }
+      if (!opened.length) {
+        flash('No media files found in what you dropped.')
+        return
       }
       if (opened.length === 1) loadMedia(opened[0])
-      else if (opened.length > 1) {
+      else {
         setBatchFiles(opened)
         setShowBatch(true)
       }
     },
-    [loadMedia]
+    [busy, loadMedia, flash]
   )
 
   const transcribe = useCallback(async () => {
@@ -223,15 +272,19 @@ export default function App(): React.JSX.Element {
     if (selected && !selected.cached) {
       flash(`Downloading ${selected.label}… this happens once.`)
     }
+    const target = media.path
     setWorking({ kind: 'transcribe', progress: 0, message: 'Starting…' })
     try {
       const result = await window.api.transcribe({
-        path: media.path,
+        path: target,
         model,
         language: translate ? 'auto' : language,
         translate,
         vocabulary
       })
+      // If the user opened something else while this ran, don't paint the old
+      // transcript over the new file.
+      if (mediaRef.current?.path !== target) return
       idRef.current = 1
       setSegments(result.segments.map((s) => ({ ...s, id: idRef.current++ })))
       setWordLevel(result.wordLevel)
@@ -248,7 +301,7 @@ export default function App(): React.JSX.Element {
       }
     } finally {
       setWorking(null)
-      void window.api.licenseState().then(setLicense)
+      void window.api.licenseState().then(setLicense).catch(() => {})
     }
   }, [media, model, language, translate, vocabulary, models, flash, license])
 
@@ -268,21 +321,27 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const splitSegment = useCallback((id: number, at: number) => {
+    // Allocate the new id outside the updater: state updaters must stay pure, and
+    // React may run them more than once (StrictMode / replay).
+    const newId = idRef.current++
     setSegments((prev) => {
       const idx = prev.findIndex((s) => s.id === id)
       if (idx === -1) return prev
       const seg = prev[idx]
       if (at <= seg.start + 0.05 || at >= seg.end - 0.05) return prev
-      const words = seg.text.trim().split(/\s+/)
+      const words = seg.text.trim().split(/\s+/).filter(Boolean)
+      // A single word can't be split without leaving an empty half.
+      if (words.length < 2) return prev
       const ratio = (at - seg.start) / (seg.end - seg.start)
       let cut = Math.round(words.length * ratio)
       cut = Math.max(1, Math.min(words.length - 1, cut))
       const first: TranscriptSegment = { ...seg, end: at, text: words.slice(0, cut).join(' '), words: undefined }
       const second: TranscriptSegment = {
-        id: idRef.current++,
+        id: newId,
         start: at,
         end: seg.end,
-        text: words.slice(cut).join(' ')
+        text: words.slice(cut).join(' '),
+        speaker: seg.speaker
       }
       const out = [...prev]
       out.splice(idx, 1, first, second)
@@ -327,12 +386,14 @@ export default function App(): React.JSX.Element {
       if (!find) return 0
       const flags = matchCase ? 'g' : 'gi'
       const re = new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags)
+      // Treat the replacement as literal text, otherwise $&, $1, $` etc. are magic.
+      const literal = replace.split('$').join('$$')
       let count = 0
       const next = segments.map((s) => {
         const matches = s.text.match(re)
         if (!matches) return s
         count += matches.length
-        return { ...s, text: s.text.replace(re, replace), words: undefined }
+        return { ...s, text: s.text.replace(re, literal), words: undefined }
       })
       if (count) setSegments(next)
       return count
@@ -352,16 +413,20 @@ export default function App(): React.JSX.Element {
   const doExport = useCallback(
     async (format: ExportFormat) => {
       if (!media || !segments.length) return
-      const content = exportContent(format, segments, exportOptions, stripExt(media.name))
-      const saved = await window.api.saveFile({
-        defaultName: `${stripExt(media.name)}.${format}`,
-        content,
-        extension: format
-      })
-      if (saved) {
-        setLastExport(saved)
-        setShowExport(false)
-        flash(`Saved ${saved.split(/[\\/]/).pop()}`)
+      try {
+        const content = exportContent(format, segments, exportOptions, stripExt(media.name))
+        const saved = await window.api.saveFile({
+          defaultName: `${stripExt(media.name)}.${format}`,
+          content,
+          extension: format
+        })
+        if (saved) {
+          setLastExport(saved)
+          setShowExport(false)
+          flash(`Saved ${saved.split(/[\\/]/).pop()}`)
+        }
+      } catch (err) {
+        flash(`Export failed: ${(err as Error).message ?? err}`)
       }
     },
     [media, segments, exportOptions, flash]
@@ -381,7 +446,7 @@ export default function App(): React.JSX.Element {
       })
       if (saved) {
         flash(`Video saved: ${saved.split(/[\\/]/).pop()}`)
-        void window.api.revealInFolder(saved)
+        void window.api.revealInFolder(saved).catch(() => {})
       }
     } catch (err) {
       flash(`Burn-in failed: ${(err as Error).message ?? err}`)
@@ -392,17 +457,25 @@ export default function App(): React.JSX.Element {
 
   const activateLicense = useCallback(
     async (key: string): Promise<string | null> => {
-      const res = await window.api.activateLicense(key)
-      setLicense(res.state)
-      if (res.ok) flash('Licence activated — thank you!')
-      return res.ok ? null : (res.error ?? 'Activation failed.')
+      try {
+        const res = await window.api.activateLicense(key)
+        setLicense(res.state)
+        if (res.ok) flash('Licence activated — thank you!')
+        return res.ok ? null : (res.error ?? 'Activation failed.')
+      } catch (err) {
+        return `Activation failed: ${(err as Error).message ?? err}`
+      }
     },
     [flash]
   )
 
   const deactivateLicense = useCallback(async () => {
-    setLicense(await window.api.deactivateLicense())
-    flash('Licence deactivated on this device.')
+    try {
+      setLicense(await window.api.deactivateLicense())
+      flash('Licence deactivated on this device.')
+    } catch (err) {
+      flash(`Could not deactivate: ${(err as Error).message ?? err}`)
+    }
   }, [flash])
 
   // Keyboard shortcuts: space, ←/→ (3s), [ ] (speed), Cmd/Ctrl+F (find).
@@ -536,13 +609,16 @@ export default function App(): React.JSX.Element {
             void window.api.downloadModel(k).catch((e) => flash(`Download failed: ${e?.message ?? e}`))
           }}
           onDelete={(k) => {
-            void window.api.deleteModel(k).then((list) => {
-              setModels(list)
-              if (k === model) {
-                const firstCached = list.find((m) => m.cached)
-                if (firstCached) setModel(firstCached.key)
-              }
-            })
+            void window.api
+              .deleteModel(k)
+              .then((list) => {
+                setModels(list)
+                if (k === model) {
+                  const firstCached = list.find((m) => m.cached)
+                  if (firstCached) setModel(firstCached.key)
+                }
+              })
+              .catch((e) => flash(`Could not delete the model: ${(e as Error).message ?? e}`))
           }}
           onClose={() => setShowModels(false)}
         />
@@ -578,7 +654,7 @@ export default function App(): React.JSX.Element {
           onActivate={activateLicense}
           onDeactivate={deactivateLicense}
           onBuy={(plan) => {
-            void window.api.openCheckout(plan)
+            void window.api.openCheckout(plan).catch(() => {})
           }}
         />
       )}
