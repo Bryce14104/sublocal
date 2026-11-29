@@ -82,7 +82,7 @@ npm run dev
 npm run build          # compile main / preload / renderer to out/
 npm run start          # preview the production build
 
-npm run dist:mac       # .dmg (arm64 + x64)
+npm run dist:mac       # .dmg (Apple Silicon)
 npm run dist:win       # NSIS installer (x64)
 npm run dist:linux     # AppImage + .deb
 ```

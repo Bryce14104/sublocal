@@ -22,19 +22,29 @@ asarUnpack:
   - '**/node_modules/@huggingface/transformers/**'
 
 mac:
+  # Apple Silicon only. onnxruntime-node (the Whisper runtime) ships no darwin/x64
+  # binary, so an Intel build would package arm64 native modules and fail at
+  # transcription time. Shipping arm64-only avoids a broken download.
   target:
     - target: dmg
-      arch: [arm64, x64]
+      arch: [arm64]
   category: public.app-category.video
   hardenedRuntime: true
   gatekeeperAssess: false
   darkModeSupport: true
+  files:
+    # Keep only the macOS native binaries; the others are ~100 MB of dead weight.
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**'
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**'
 
 win:
   target:
     - target: nsis
       arch: [x64]
   artifactName: ${productName}-${version}-win-${arch}.${ext}
+  files:
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**'
 
 nsis:
   oneClick: false
@@ -47,3 +57,6 @@ linux:
     - deb
   category: AudioVideo
   maintainer: Bryce
+  files:
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**'

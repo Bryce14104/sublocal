@@ -69,6 +69,22 @@ compile an Electron app from source, but it does make bypassing trivial for anyo
 Start with option 1 if you just want it working. You can move to 2 or 3 later without changing the
 app — only the `downloadUrl` on the site changes.
 
+## ⚠️ macOS: Apple Silicon only
+
+The macOS build is **arm64 only** (M-series Macs). This is deliberate, not laziness:
+
+`onnxruntime-node` — the runtime that executes the Whisper speech model — **ships no Intel
+(`darwin/x64`) binary.** Building an Intel Mac app would package arm64 native modules and then
+fail the moment someone tried to transcribe anything. Shipping a broken download is worse than
+not shipping one.
+
+So Intel Macs are currently unsupported. Supporting them would need a different inference
+runtime, which is a substantial change. Every Mac sold since late 2020 is Apple Silicon, so the
+addressable market is mostly covered.
+
+If you later want to verify this yourself: `find node_modules/onnxruntime-node -name "*.node"`
+shows `darwin/arm64` but no `darwin/x64`.
+
 ## Version numbers
 
 `package.json` has `"version": "0.1.0"`. Bump it before tagging so the release matches:

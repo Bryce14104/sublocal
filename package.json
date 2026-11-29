@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "description": "Local-first transcription and subtitle editor. No uploads, no per-minute fees.",
   "main": "./out/main/index.js",
-  "author": "Bryce",
-  "license": "MIT",
+  "author": "Bryce Hill",
+  "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",
