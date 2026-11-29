@@ -253,7 +253,7 @@
           <a class="btn btn-primary" data-download href="#">Download free</a>
           <a class="btn btn-ghost" data-checkout href="#">Buy for <span data-price>A$79</span></a>
         </div>
-        <p class="cta-note">Free to try — 120 minutes of transcription, no account needed.</p>
+        <p class="cta-note" data-cta-note>Free to try — 120 minutes of transcription, no account needed.</p>
       </div>
 
       <div class="wrap">
@@ -420,9 +420,10 @@
       // ------------------------------------------------------------------
       const CONFIG = {
         // Your Polar checkout link (Polar → Catalog → Checkout Links)
-        checkoutUrl: 'https://buy.polar.sh/polar_cl_REPLACE_ME',
+        checkoutUrl: 'https://buy.polar.sh/polar_cl_yGLE4fg5aWNjL6kOnP7repeHE0uEeVkKh70YA05wWzk',
         // Where people download the app. A GitHub Releases page works well:
         // https://github.com/YOURNAME/sublocal/releases/latest
+        // Leave as '#' to hide the Download button until you have builds hosted.
         downloadUrl: '#',
         // Shown on the buttons — keep it in sync with your Polar product price
         price: 'A$79',
@@ -432,11 +433,23 @@
       // ------------------------------------------------------------------
 
       document.querySelectorAll('[data-checkout]').forEach((el) => (el.href = CONFIG.checkoutUrl))
-      document.querySelectorAll('[data-download]').forEach((el) => (el.href = CONFIG.downloadUrl))
       document.querySelectorAll('[data-price]').forEach((el) => (el.textContent = CONFIG.price))
       document.querySelectorAll('[data-support]').forEach(
         (el) => (el.href = 'mailto:' + CONFIG.supportEmail)
       )
+
+      // Only show a Download button when there is somewhere to download from, so the
+      // page never carries a dead link.
+      const hasDownload = Boolean(CONFIG.downloadUrl) && CONFIG.downloadUrl !== '#'
+      document.querySelectorAll('[data-download]').forEach((el) => {
+        if (hasDownload) el.href = CONFIG.downloadUrl
+        else el.remove()
+      })
+      if (!hasDownload) {
+        const note = document.querySelector('[data-cta-note]')
+        if (note) note.textContent = 'Buy once, use it forever — a free 120-minute trial is included in the app.'
+      }
+
       document.getElementById('year').textContent = new Date().getFullYear()
     </script>
   </body>
