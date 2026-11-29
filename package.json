@@ -1,6 +1,6 @@
 {
   "name": "sublocal",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Local-first transcription and subtitle editor. No uploads, no per-minute fees.",
   "main": "./out/main/index.js",
   "author": "Bryce Hill",

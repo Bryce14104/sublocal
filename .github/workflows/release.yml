@@ -43,7 +43,11 @@ jobs:
           - os: ubuntu-latest
             label: Linux
             script: dist:linux
-            files: release/*.AppImage
+            # Both Linux artifacts — the .deb was missing from releases because only
+            # the AppImage was collected here.
+            files: |
+              release/*.AppImage
+              release/*.deb
 
     steps:
       - uses: actions/checkout@v4
@@ -138,6 +142,15 @@ jobs:
 
           mapfile -t files < <(find artifacts -type f | sort)
           echo "Uploading ${#files[@]} assets"
+
+          # Every platform must be represented. A silently missing download is worse than
+          # a failed build, and this is exactly how the Linux .deb went missing before.
+          for want in mac-arm64.dmg mac-x64.dmg win-x64.exe .AppImage _amd64.deb; do
+            find artifacts -type f -name "*${want}" | grep -q . \
+              || { echo "ERROR: no build artifact matching *${want}"; exit 1; }
+          done
+          echo "OK: all five platform downloads are present"
+
           gh release upload "$tag" "${files[@]}" --clobber
 
           # Verify the way a visitor sees it: unauthenticated, so drafts do NOT count.
