@@ -111,6 +111,8 @@ scripts/
 - **[FOR-PARENTS.md](FOR-PARENTS.md)** — a plain-English explanation for a parent or guardian who
   needs to own the payment account.
 - **[site/README.md](site/README.md)** — how to configure and host the landing page.
+- **[RELEASING.md](RELEASING.md)** — how to build and publish releases for all three platforms
+  via GitHub Actions (including the public-vs-private repo tradeoff).
 
 ## Not implemented yet (and why)
 
