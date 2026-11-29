@@ -9,8 +9,9 @@ import type {
   TranscribeProgress,
   TranscriptSegment
 } from '@shared/types'
-import { DEFAULT_EXPORT_OPTIONS, exportContent, toSrt } from '@shared/format'
+import { DEFAULT_EXPORT_OPTIONS, exportContent, reflow } from '@shared/format'
 import { applyVocabulary } from '@shared/vocabulary'
+import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from './captionStyles'
 import Toolbar from './components/Toolbar'
 import MediaStage from './components/MediaStage'
 import TranscriptEditor from './components/TranscriptEditor'
@@ -19,20 +20,6 @@ import ModelsModal from './components/ModelsModal'
 import VocabularyModal from './components/VocabularyModal'
 import ExportModal from './components/ExportModal'
 import BatchModal from './components/BatchModal'
-
-interface CaptionStyle {
-  fontSize: number
-  color: string
-  bg: string
-  boxed: boolean
-}
-
-const STYLES: Record<string, CaptionStyle> = {
-  default: { fontSize: 28, color: '#ffffff', bg: 'rgba(0,0,0,0.72)', boxed: true },
-  bold: { fontSize: 34, color: '#ffe14d', bg: 'rgba(0,0,0,0.82)', boxed: true },
-  clean: { fontSize: 30, color: '#ffffff', bg: 'transparent', boxed: false },
-  large: { fontSize: 40, color: '#ffffff', bg: 'rgba(0,0,0,0.72)', boxed: true }
-}
 
 interface Working {
   kind: 'transcribe' | 'burn'
@@ -48,22 +35,6 @@ function loadSetting<T>(key: string, fallback: T): T {
   } catch {
     return fallback
   }
-}
-
-function hexToAss(hex: string): string {
-  const h = hex.replace('#', '')
-  return `&H00${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}`.toUpperCase()
-}
-
-function rgbaToAss(rgba: string): string {
-  const m = /rgba?\(([^)]+)\)/.exec(rgba)
-  if (!m) return '&H80000000'
-  const [r, g, b, a = 1] = m[1].split(',').map((p) => parseFloat(p.trim()))
-  const alpha = Math.round((1 - a) * 255)
-    .toString(16)
-    .padStart(2, '0')
-  const to2 = (n: number): string => Math.round(n).toString(16).padStart(2, '0')
-  return `&H${alpha}${to2(b)}${to2(g)}${to2(r)}`.toUpperCase()
 }
 
 function stripExt(name: string): string {
@@ -105,7 +76,7 @@ export default function App(): React.JSX.Element {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const idRef = useRef(1)
   const busy = working !== null
-  const preview = STYLES[styleKey] ?? STYLES.default
+  const captionStyle = CAPTION_STYLES[styleKey] ?? DEFAULT_CAPTION_STYLE
   const isAudio = media ? /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i.test(media.name) : false
 
   const flash = useCallback((text: string) => {
@@ -373,23 +344,15 @@ export default function App(): React.JSX.Element {
 
   const burnIn = useCallback(async () => {
     if (!media) return
-    const style = STYLES[styleKey] ?? STYLES.default
+    const style = CAPTION_STYLES[styleKey] ?? DEFAULT_CAPTION_STYLE
     setWorking({ kind: 'burn', progress: 0, message: 'Starting render…' })
     try {
       const saved = await window.api.burnIn({
         videoPath: media.path,
-        srt: toSrt(segments, exportOptions),
+        captions: reflow(segments, exportOptions),
+        includeSpeakers: exportOptions.includeSpeakers,
         defaultName: `${stripExt(media.name)}-subtitled.mp4`,
-        style: {
-          fontName: 'Arial',
-          fontSize: style.fontSize,
-          primaryColor: hexToAss(style.color),
-          marginV: 40,
-          bold: styleKey === 'bold',
-          boxed: style.boxed,
-          outline: style.boxed ? 0 : 2,
-          backColor: style.boxed ? rgbaToAss(style.bg) : undefined
-        }
+        style: { fontName: 'Arial', ...style }
       })
       if (saved) {
         flash(`Video saved: ${saved.split(/[\\/]/).pop()}`)
@@ -468,7 +431,7 @@ export default function App(): React.JSX.Element {
           duration={duration}
           segments={segments}
           activeId={activeId}
-          preview={preview}
+          style={captionStyle}
           playbackRate={playbackRate}
           onTimeUpdate={setCurrentTime}
           onDurationChange={setDuration}

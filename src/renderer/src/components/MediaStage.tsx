@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import type { OpenedMedia, TranscriptSegment } from '@shared/types'
 import { formatClock } from '@shared/format'
+import type { CaptionStyle } from '../captionStyles'
 
 interface Props {
   media: OpenedMedia | null
@@ -10,7 +11,7 @@ interface Props {
   duration: number
   segments: TranscriptSegment[]
   activeId: number | null
-  preview: { fontSize: number; color: string; bg: string }
+  style: CaptionStyle
   playbackRate: number
   onTimeUpdate: (t: number) => void
   onDurationChange: (d: number) => void
@@ -20,6 +21,14 @@ interface Props {
 
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2]
 
+/** Where the video actually sits inside the letterboxed frame, in CSS pixels. */
+interface Box {
+  w: number
+  h: number
+  x: number
+  y: number
+}
+
 export default function MediaStage({
   media,
   videoRef,
@@ -27,7 +36,7 @@ export default function MediaStage({
   duration,
   segments,
   activeId,
-  preview,
+  style,
   playbackRate,
   onTimeUpdate,
   onDurationChange,
@@ -38,6 +47,8 @@ export default function MediaStage({
   const active = segments.find((s) => s.id === activeId) ?? null
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0
   const [playing, setPlaying] = useState(false)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState<Box>({ w: 0, h: 0, x: 0, y: 0 })
 
   const seek = (seconds: number): void => {
     const el = videoRef.current
@@ -53,10 +64,39 @@ export default function MediaStage({
     else el.pause()
   }
 
+  // Measure the rendered video rectangle so caption sizes match the export exactly.
+  useEffect(() => {
+    const frame = frameRef.current
+    const el = videoRef.current
+    if (!frame) return
+    const measure = (): void => {
+      const cw = frame.clientWidth
+      const ch = frame.clientHeight
+      const vw = el?.videoWidth ?? 0
+      const vh = el?.videoHeight ?? 0
+      if (!vw || !vh) {
+        setBox({ w: cw, h: ch, x: 0, y: 0 })
+        return
+      }
+      const scale = Math.min(cw / vw, ch / vh)
+      const w = vw * scale
+      const h = vh * scale
+      setBox({ w, h, x: (cw - w) / 2, y: (ch - h) / 2 })
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(frame)
+    el?.addEventListener('loadedmetadata', measure)
+    el?.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      el?.removeEventListener('loadedmetadata', measure)
+      el?.removeEventListener('resize', measure)
+    }
+  }, [media, videoRef])
+
   const scrubRef = useRef<HTMLInputElement>(null)
 
-  // Keep the progress bar painted from the live media element. Runs on animation
-  // frames while playing so it stays smooth (timeupdate only fires ~4x/second).
   const paintScrub = useCallback((): void => {
     const el = videoRef.current
     const bar = scrubRef.current
@@ -100,9 +140,29 @@ export default function MediaStage({
     return active.text
   }
 
+  // Caption geometry, in the same units the burn-in uses (fraction of video height).
+  const fontSize = Math.max(10, box.h * style.sizeFraction)
+  const overlayBottom = box.y + box.h * style.marginFraction
+  const outlineWidth = Math.max(1, (fontSize * style.outlinePx) / 40)
+
+  const overlayStyle: React.CSSProperties = {
+    left: box.x,
+    width: box.w || undefined,
+    bottom: overlayBottom,
+    fontSize: `${fontSize}px`,
+    color: style.textColor,
+    fontWeight: style.bold ? 700 : 600,
+    background: style.boxed ? style.boxColor : 'transparent',
+    padding: style.boxed ? `${fontSize * 0.24}px ${fontSize * 0.5}px` : undefined,
+    borderRadius: style.boxed ? `${fontSize * 0.14}px` : undefined,
+    textShadow: style.boxed
+      ? 'none'
+      : `${outlineWidth}px 0 0 #000, -${outlineWidth}px 0 0 #000, 0 ${outlineWidth}px 0 #000, 0 -${outlineWidth}px 0 #000, ${outlineWidth}px ${outlineWidth}px 0 #000, -${outlineWidth}px -${outlineWidth}px 0 #000`
+  }
+
   return (
     <section className="stage">
-      <div className="stage-frame">
+      <div className="stage-frame" ref={frameRef}>
         {media ? (
           <>
             <video
@@ -135,14 +195,7 @@ export default function MediaStage({
 
         {media && !isAudio && active && (
           <div className="subtitle-overlay" aria-live="polite">
-            <span
-              className="subtitle-overlay-text"
-              style={{
-                fontSize: `${preview.fontSize}px`,
-                color: preview.color,
-                background: preview.bg
-              }}
-            >
+            <span className="subtitle-overlay-text" style={overlayStyle}>
               {renderActiveText()}
             </span>
           </div>
@@ -151,7 +204,7 @@ export default function MediaStage({
 
       {media && isAudio && active && (
         <div className="audio-caption">
-          <span style={{ color: preview.color, background: preview.bg }}>{renderActiveText()}</span>
+          <span style={{ color: style.textColor, background: style.boxColor }}>{renderActiveText()}</span>
         </div>
       )}
 

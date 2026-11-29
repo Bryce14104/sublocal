@@ -400,21 +400,18 @@ button:disabled {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 7%;
+  bottom: 6%;
   display: flex;
   justify-content: center;
-  padding: 0 8%;
   pointer-events: none;
 }
 
 .subtitle-overlay-text {
   display: inline-block;
-  padding: 6px 14px;
-  border-radius: 6px;
-  font-weight: 600;
-  line-height: 1.32;
+  max-width: 84%;
+  line-height: 1.28;
   text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  white-space: pre-wrap;
 }
 
 .audio-caption {
@@ -1425,8 +1422,9 @@ button:disabled {
 }
 
 .kw-on {
-  color: #ffe14d;
-  text-shadow: 0 0 12px rgba(255, 225, 77, 0.5);
+  background: rgba(255, 225, 77, 0.3);
+  border-radius: 4px;
+  box-shadow: 0 0 10px rgba(255, 225, 77, 0.35);
 }
 
 .hintbar {

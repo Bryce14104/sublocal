@@ -66,6 +66,14 @@ export interface OpenedMedia {
   name: string
 }
 
+/** A wrapped caption block produced by the export reflow. */
+export interface Caption {
+  start: number
+  end: number
+  lines: string[]
+  speaker?: string
+}
+
 export type ExportFormat = 'srt' | 'vtt' | 'txt' | 'md' | 'csv' | 'fcpxml'
 
 export interface ExportOptions {
@@ -82,20 +90,23 @@ export interface SaveRequest {
   filters?: Array<{ name: string; extensions: string[] }>
 }
 
+export interface BurnInStyle {
+  fontName: string
+  sizeFraction: number // font size as a fraction of video height
+  textColor: string // '#RRGGBB'
+  boxed: boolean
+  boxColor: string // 'rgba(r,g,b,a)' or '#RRGGBB'
+  outlinePx: number
+  bold: boolean
+  marginFraction: number
+}
+
 export interface BurnInRequest {
   videoPath: string
-  srt: string
+  captions: Caption[]
+  includeSpeakers: boolean
   defaultName: string
-  style?: {
-    fontSize?: number
-    fontName?: string
-    primaryColor?: string
-    outline?: number
-    marginV?: number
-    bold?: boolean
-    boxed?: boolean
-    backColor?: string
-  }
+  style: BurnInStyle
 }
 
 export interface BurnInProgress {

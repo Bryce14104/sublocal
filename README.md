@@ -117,5 +117,8 @@ These are deliberately deferred rather than half-built:
 
 ## Notes
 
-- Caption preview in the app is approximate; the burned-in output is authoritative.
+- Burned-in captions are written as a real ASS file whose script resolution matches the video,
+  so font sizes and margins are in true pixels — the in-app preview matches the export, at any
+  resolution. (ffmpeg's built-in SRT→ASS path assumes a 384×288 canvas and would scale the text
+  far too large.)
 - Code signing / notarization is not configured. For distribution you'll want an Apple Developer ID and a Windows code-signing certificate.

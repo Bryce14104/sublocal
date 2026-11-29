@@ -184,9 +184,10 @@ function registerIpc(): void {
 
     await burnInSubtitles({
       videoPath: req.videoPath,
-      srt: req.srt,
+      captions: req.captions,
+      style: req.style,
+      includeSpeakers: req.includeSpeakers,
       outputPath: result.filePath,
-      ...req.style,
       onProgress: (fraction) => send({ progress: Math.round(fraction * 100), message: 'Rendering…' })
     })
     return result.filePath

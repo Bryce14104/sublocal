@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
+import { buildAss, type AssStyle } from '@shared/ass'
+import type { Caption } from '@shared/types'
 
 /**
  * Resolve a usable ffmpeg binary.
@@ -120,49 +122,67 @@ export async function extractAudio(
   }
 }
 
+export interface VideoInfo {
+  width: number
+  height: number
+  duration: number
+}
+
+/**
+ * Read the first video stream's dimensions (and duration) so subtitle sizes can be
+ * expressed in real pixels. `ffmpeg -i <file>` exits non-zero and prints the info to
+ * stderr, which is expected.
+ */
+export function probeVideo(inputPath: string): Promise<VideoInfo> {
+  return new Promise((resolve) => {
+    const proc = spawn(resolveFfmpeg(), ['-hide_banner', '-i', inputPath])
+    let stderr = ''
+    proc.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString()
+    })
+    const finish = (): void => {
+      const vi = stderr.indexOf('Video:')
+      const slice = vi >= 0 ? stderr.slice(vi) : stderr
+      const dim = /,\s*(\d{2,5})x(\d{2,5})[\s,\[]/.exec(slice)
+      const d = DURATION_RE.exec(stderr)
+      let width = dim ? Number(dim[1]) : 1920
+      let height = dim ? Number(dim[2]) : 1080
+      // Respect rotation metadata (a portrait phone clip reports landscape dimensions).
+      if (/rotation of (-?90|270)|rotate\s*[:=]?\s*(-?90|270)/i.test(slice)) {
+        ;[width, height] = [height, width]
+      }
+      resolve({ width, height, duration: d ? hms(d[1], d[2], d[3]) : 0 })
+    }
+    proc.on('error', () => resolve({ width: 1920, height: 1080, duration: 0 }))
+    proc.on('close', finish)
+  })
+}
+
 export interface BurnInOptions {
   videoPath: string
-  srt: string
+  captions: Caption[]
+  style: AssStyle
+  includeSpeakers: boolean
   outputPath: string
-  fontSize?: number
-  fontName?: string
-  primaryColor?: string // ASS &HAABBGGRR
-  outline?: number
-  marginV?: number
-  bold?: boolean
-  boxed?: boolean // opaque caption box (BorderStyle=3) vs outline only (BorderStyle=1)
-  backColor?: string // ASS &HAABBGGRR for the caption box
   onProgress?: (fraction: number) => void
 }
 
 /**
  * Burn subtitles into the video with ffmpeg + libass.
- * We run inside the temp dir with a relative subtitle filename so we never have to
- * escape absolute paths inside the filter graph (a classic source of breakage on Windows).
+ *
+ * We generate our own ASS with PlayResX/Y set to the real video size (see shared/ass.ts)
+ * so font sizes and margins are in true pixels. The ASS lives in the temp dir and is
+ * referenced by a relative filename, so no path escaping is ever needed.
  */
 export async function burnInSubtitles(opts: BurnInOptions): Promise<void> {
+  const info = await probeVideo(opts.videoPath)
+  const ass = buildAss(opts.captions, opts.style, info.width, info.height, opts.includeSpeakers)
   const dir = await mkdtemp(join(tmpdir(), 'sublocal-burn-'))
+
   try {
-    await writeFile(join(dir, 'subs.srt'), opts.srt, 'utf8')
+    await writeFile(join(dir, 'subs.ass'), ass, 'utf8')
 
-    const styleParts: string[] = []
-    if (opts.fontName) styleParts.push(`FontName=${opts.fontName}`)
-    if (opts.fontSize) styleParts.push(`FontSize=${opts.fontSize}`)
-    if (opts.primaryColor) styleParts.push(`PrimaryColour=${opts.primaryColor}`)
-    if (opts.outline != null) styleParts.push(`Outline=${opts.outline}`)
-    if (opts.marginV != null) styleParts.push(`MarginV=${opts.marginV}`)
-    styleParts.push(`Shadow=0`)
-    styleParts.push(opts.bold ? 'Bold=1' : 'Bold=0')
-    if (opts.boxed) {
-      styleParts.push('BorderStyle=3')
-      if (opts.backColor) styleParts.push(`BackColour=${opts.backColor}`)
-    } else {
-      styleParts.push('BorderStyle=1')
-    }
-
-    const vf = `subtitles=subs.srt:force_style='${styleParts.join(',')}'`
-
-    let duration = 0
+    let duration = info.duration
     await new Promise<void>((resolve, reject) => {
       const bin = resolveFfmpeg()
       const proc = spawn(
@@ -172,7 +192,7 @@ export async function burnInSubtitles(opts: BurnInOptions): Promise<void> {
           '-i',
           opts.videoPath,
           '-vf',
-          vf,
+          'subtitles=subs.ass',
           '-c:v',
           'libx264',
           '-preset',

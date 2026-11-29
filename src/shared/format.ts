@@ -2,7 +2,9 @@
  * Formatting + export logic shared by the main process (batch export) and the
  * renderer (interactive export). Pure functions only — no Node or DOM APIs.
  */
-import type { TranscriptSegment, ExportOptions } from './types'
+import type { TranscriptSegment, ExportOptions, Caption } from './types'
+
+export type { Caption }
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   includeTimestamps: true,
@@ -49,13 +51,6 @@ export function parseTimestamp(input: string): number | null {
   if (a != null && b != null) return Number(a) * 3600 + Number(b) * 60 + secs
   if (b != null) return Number(b) * 60 + secs
   return secs
-}
-
-export interface Caption {
-  start: number
-  end: number
-  lines: string[]
-  speaker?: string
 }
 
 function wrap(text: string, maxChars: number): string[] {
