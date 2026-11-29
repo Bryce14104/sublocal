@@ -74,7 +74,10 @@ export default function ModelsModal({
             <div className="models-group-title">{tier}</div>
             {list.map((m) => {
               const p = progress[m.key]
-              const downloading = busy.has(m.key) && p != null && p < 100
+              // Busy is set the moment Download is clicked, before the first progress
+              // event arrives — otherwise the button reappears and invites a second
+              // (concurrent) download.
+              const downloading = busy.has(m.key)
               const isSelected = m.key === selected
               return (
                 <div key={m.key} className={`model-row${isSelected ? ' model-row-selected' : ''}`}>
@@ -97,7 +100,7 @@ export default function ModelsModal({
                     </div>
                     {downloading && (
                       <div className="model-progress">
-                        <div className="model-progress-fill" style={{ width: `${p}%` }} />
+                        <div className="model-progress-fill" style={{ width: `${p ?? 0}%` }} />
                       </div>
                     )}
                   </div>
@@ -112,6 +115,17 @@ export default function ModelsModal({
                           </button>
                         )}
                         <button
+                          className="chip"
+                          disabled={downloading}
+                          onClick={() => {
+                            setBusy((prev) => new Set(prev).add(m.key))
+                            onDownload(m.key)
+                          }}
+                          title="Download the files again — fixes a corrupted model"
+                        >
+                          Re-download
+                        </button>
+                        <button
                           className="chip chip-danger"
                           onClick={() => onDelete(m.key)}
                           title="Remove from disk"
@@ -120,7 +134,7 @@ export default function ModelsModal({
                         </button>
                       </>
                     ) : downloading ? (
-                      <span className="chip chip-static">{p}%</span>
+                      <span className="chip chip-static">{p != null ? `${p}%` : 'Starting…'}</span>
                     ) : (
                       <button
                         className="chip chip-accent"

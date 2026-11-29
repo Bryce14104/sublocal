@@ -47,7 +47,6 @@ interface Props {
   onPickFile: () => void
   onOpenBatch: () => void
   onTranscribe: () => void
-  onModel: (v: string) => void
   onLanguage: (v: string) => void
   onTranslate: (v: boolean) => void
   onOpenVocabulary: () => void
@@ -69,7 +68,6 @@ export default function Toolbar({
   onPickFile,
   onOpenBatch,
   onTranscribe,
-  onModel,
   onLanguage,
   onTranslate,
   onOpenVocabulary,
@@ -130,17 +128,16 @@ export default function Toolbar({
       </div>
 
       <div className="optionsbar">
-        <label className="field">
+        <div className="field">
           <span>Model</span>
-          <select value={model} onChange={(e) => onModel(e.target.value)} disabled={busy}>
-            {models.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-                {m.cached ? '' : ' — not downloaded'}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div
+            className={`model-current${selectedModel && !selectedModel.cached ? ' model-current-missing' : ''}`}
+            title={selectedModel ? selectedModel.label : model}
+          >
+            {selectedModel ? selectedModel.label : model}
+            {selectedModel && !selectedModel.cached ? ' — not downloaded' : ''}
+          </div>
+        </div>
         <button className="chip chip-accent" onClick={onManageModels} disabled={busy}>
           Manage models
         </button>

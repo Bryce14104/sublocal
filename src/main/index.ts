@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } from 'elect
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFile } from 'node:fs/promises'
-import { transcribeFile } from './transcriber'
+import { transcribeFile, resetTranscriberCache } from './transcriber'
 import { burnInSubtitles } from './ffmpeg'
 import { listModels, downloadModel, deleteModel, getModelDef } from './models'
 import { runBatch, cancelBatch } from './batch'
@@ -179,11 +179,14 @@ function registerIpc(): void {
     } catch (err) {
       send({ progress: 0, message: 'Failed', error: (err as Error).message ?? String(err) })
     }
+    // Force a fresh load next time — the on-disk files just changed.
+    resetTranscriberCache()
     return listModels()
   })
 
   ipcMain.handle('models:delete', async (_e, key: string) => {
     await deleteModel(key)
+    resetTranscriberCache()
     return listModels()
   })
 

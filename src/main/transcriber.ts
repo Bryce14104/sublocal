@@ -79,6 +79,14 @@ async function getTranscriber(modelKey: string, onProgress: ProgressCallback): P
   return instance
 }
 
+/**
+ * Drop the in-memory pipeline. Called after a model is (re-)downloaded or deleted so
+ * the next transcription loads the new files rather than a stale/corrupt instance.
+ */
+export function resetTranscriberCache(): void {
+  cache = null
+}
+
 /** Group word-level timestamps into readable caption segments. */
 function groupWords(words: TranscriptWord[]): TranscriptSegment[] {
   const segments: TranscriptSegment[] = []

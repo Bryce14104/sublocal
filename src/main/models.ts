@@ -175,8 +175,31 @@ async function remoteSize(url: string): Promise<number> {
   }
 }
 
-/** Download (or refresh) a model into the cache. Reports 0-100 progress. */
+/** Model keys with a download already running, so a repeat click can't start a second. */
+const inFlight = new Set<string>()
+
+/**
+ * Download (or refresh) a model into the cache. Reports 0-100 progress.
+ *
+ * Serialised per model and size-verified: two concurrent downloads of the same model
+ * write the same files at once and interleave into garbage ONNX weights, and a
+ * truncated weight file loads fine but corrupts the runtime — which is what crashed
+ * the app. So a partial transfer must never become the final file.
+ */
 export async function downloadModel(
+  key: string,
+  onProgress: (p: ModelDownloadProgress) => void
+): Promise<void> {
+  if (inFlight.has(key)) return
+  inFlight.add(key)
+  try {
+    await downloadModelInner(key, onProgress)
+  } finally {
+    inFlight.delete(key)
+  }
+}
+
+async function downloadModelInner(
   key: string,
   onProgress: (p: ModelDownloadProgress) => void
 ): Promise<void> {
@@ -211,9 +234,13 @@ export async function downloadModel(
   for (const file of planned) {
     const dest = join(dir, file.rel)
     await mkdir(dirname(dest), { recursive: true })
-    const tmp = `${dest}.part`
+    // A unique temp name per attempt, so even if two runs ever overlap they can't
+    // write to the same file.
+    const tmp = `${dest}.part-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const res = await fetch(file.url)
     if (!res.ok || !res.body) throw new Error(`Failed to download ${file.rel} (${res.status})`)
+    const expected = Number(res.headers.get('content-length')) || file.size
+    let bytes = 0
     const ws = createWriteStream(tmp)
     try {
       // Stream through pipeline so backpressure is respected and write errors are
@@ -223,6 +250,7 @@ export async function downloadModel(
         Readable.fromWeb(res.body as any),
         async function* (source: AsyncIterable<Uint8Array>) {
           for await (const chunk of source) {
+            bytes += chunk.length
             received += chunk.length
             onProgress({
               key,
@@ -235,9 +263,12 @@ export async function downloadModel(
         ws
       )
     } catch (err) {
-      // Don't leave a partial file behind for the next (resumed) download to trip over.
       await rm(tmp, { force: true }).catch(() => {})
       throw err
+    }
+    if (expected > 0 && bytes !== expected) {
+      await rm(tmp, { force: true }).catch(() => {})
+      throw new Error(`Download of ${file.rel} was incomplete (${bytes}/${expected} bytes). Try again.`)
     }
     await rename(tmp, dest)
   }

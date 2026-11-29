@@ -530,7 +530,6 @@ export default function App(): React.JSX.Element {
           setShowBatch(true)
         }}
         onTranscribe={transcribe}
-        onModel={setModel}
         onLanguage={setLanguage}
         onTranslate={setTranslate}
         onOpenVocabulary={() => setShowVocabulary(true)}
@@ -606,7 +605,12 @@ export default function App(): React.JSX.Element {
           lastEvent={modelEvent}
           onSelect={(k) => setModel(k)}
           onDownload={(k) => {
-            void window.api.downloadModel(k).catch((e) => flash(`Download failed: ${e?.message ?? e}`))
+            // Reset any stale progress so a re-download doesn't flash "100%".
+            setModelProgress((prev) => ({ ...prev, [k]: 0 }))
+            void window.api
+              .downloadModel(k)
+              .then(setModels)
+              .catch((e) => flash(`Download failed: ${e?.message ?? e}`))
           }}
           onDelete={(k) => {
             void window.api
