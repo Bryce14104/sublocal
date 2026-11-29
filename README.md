@@ -79,15 +79,53 @@ npm run dev
 ## Build
 
 ```bash
-npm run build          # compile main / preload / renderer to out/
-npm run start          # preview the production build
+npm run build            # compile main / preload / renderer to out/
+npm run start            # preview the production build
 
-npm run dist:mac       # .dmg (Apple Silicon)
-npm run dist:win       # NSIS installer (x64)
-npm run dist:linux     # AppImage + .deb
+npm run dist:mac         # .dmg for the current Mac's architecture
+npm run dist:mac:arm64   # .dmg for Apple Silicon
+npm run dist:mac:x64     # .dmg for Intel Macs
+npm run dist:win         # NSIS installer (x64)
+npm run dist:linux       # AppImage + .deb
 ```
 
-Artifacts are written to `release/`. Cross-building: build Windows on Windows and Linux on Linux (or CI).
+Artifacts are written to `release/`. Windows and Linux builds need those platforms (or CI) —
+see [RELEASING.md](RELEASING.md).
+
+## Installing (what your users need to do)
+
+The builds are **unsigned** — code-signing certificates cost hundreds per year, so they're
+skipped for now. That means macOS and Windows show a warning on first launch. **Put these
+instructions on your download page.** Without them, people assume the app is broken or
+malicious and ask for a refund.
+
+### macOS
+
+Gatekeeper blocks unsigned apps. The user will see *"SubLocal is damaged and can't be opened"*
+— that's not damage, it's the quarantine flag.
+
+**Easiest:** right-click the app → **Open** → **Open** again.
+
+**If that fails** (or it says "damaged"), open **Terminal** and run:
+
+```bash
+xattr -cr /Applications/SubLocal.app
+```
+
+Then open the app normally. This clears the quarantine flag macOS adds to downloaded files.
+
+### Windows
+
+SmartScreen shows *"Windows protected your PC"*. Click **More info** → **Run anyway**.
+
+### Linux
+
+Nothing needed. `chmod +x SubLocal-*.AppImage` and run it.
+
+### Reassuring nervous users
+
+Worth saying on your download page: the builds are produced by the public CI workflow in
+this repository, so anyone can verify the binaries came from this source.
 
 ## Project layout
 

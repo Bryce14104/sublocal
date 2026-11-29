@@ -69,21 +69,44 @@ compile an Electron app from source, but it does make bypassing trivial for anyo
 Start with option 1 if you just want it working. You can move to 2 or 3 later without changing the
 app — only the `downloadUrl` on the site changes.
 
-## ⚠️ macOS: Apple Silicon only
+## macOS: two builds, two architectures
 
-The macOS build is **arm64 only** (M-series Macs). This is deliberate, not laziness:
+macOS gets **two** DMGs:
 
-`onnxruntime-node` — the runtime that executes the Whisper speech model — **ships no Intel
-(`darwin/x64`) binary.** Building an Intel Mac app would package arm64 native modules and then
-fail the moment someone tried to transcribe anything. Shipping a broken download is worse than
-not shipping one.
+| File | For |
+|---|---|
+| `SubLocal-x.y.z-mac-arm64.dmg` | Apple Silicon (M1/M2/M3/M4) |
+| `SubLocal-x.y.z-mac-x64.dmg` | Intel Macs |
 
-So Intel Macs are currently unsupported. Supporting them would need a different inference
-runtime, which is a substantial change. Every Mac sold since late 2020 is Apple Silicon, so the
-addressable market is mostly covered.
+They have to be built on matching runners, because the app bundles native ONNX Runtime
+binaries that are CPU-specific. The workflow uses:
 
-If you later want to verify this yourself: `find node_modules/onnxruntime-node -name "*.node"`
-shows `darwin/arm64` but no `darwin/x64`.
+- `macos-latest` (Apple Silicon) → `npm run dist:mac:arm64`
+- `macos-15-intel` (Intel) → `npm run dist:mac:x64`
+
+GitHub supports the Intel runner until **August 2027**, after which Intel macOS runners
+are being retired entirely.
+
+### Why the ONNX Runtime is pinned to 1.23.0
+
+`package.json` has:
+
+```json
+"overrides": { "onnxruntime-node": "1.23.0" }
+```
+
+**Microsoft dropped macOS Intel support in ONNX Runtime 1.24.** 1.23.0 is the last release
+that ships a `darwin/x64` binary, and transformers.js pins 1.30.0 — which has no Intel Mac
+runtime at all. Without this override, an Intel build would package arm64 native modules and
+crash the moment anyone tried to transcribe.
+
+I verified the override works: transformers.js 4.3.2 transcribes correctly against ONNX
+Runtime 1.23.0.
+
+**The trade-off:** every platform — including Apple Silicon, Windows and Linux — runs ONNX
+Runtime 1.23.0 rather than 1.30.0. It's a stable release and works, but it's ~6 months older.
+If you ever decide Intel Macs aren't worth supporting, remove the override and the
+`macOS-Intel` job and you're back on the newest runtime.
 
 ## Version numbers
 

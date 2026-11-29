@@ -22,9 +22,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # macOS needs two runners because the app bundles native ONNX runtimes that
+          # differ per CPU architecture. macos-latest is Apple Silicon; macos-15-intel
+          # is Intel (supported by GitHub until August 2027).
           - os: macos-latest
-            label: macOS
-            script: dist:mac
+            label: macOS-AppleSilicon
+            script: dist:mac:arm64
+            files: release/*.dmg
+          - os: macos-15-intel
+            label: macOS-Intel
+            script: dist:mac:x64
             files: release/*.dmg
           - os: windows-latest
             label: Windows

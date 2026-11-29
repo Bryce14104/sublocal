@@ -26,12 +26,15 @@ asarUnpack:
   - '**/node_modules/@huggingface/transformers/**'
 
 mac:
-  # Apple Silicon only. onnxruntime-node (the Whisper runtime) ships no darwin/x64
-  # binary, so an Intel build would package arm64 native modules and fail at
-  # transcription time. Shipping arm64-only avoids a broken download.
+  # Both architectures are supported. Build them on matching runners:
+  #   macos-latest (arm64) -> npm run dist:mac:arm64
+  #   macos-13     (x64)   -> npm run dist:mac:x64
+  # This is possible because onnxruntime-node is pinned to 1.23.0 (see package.json
+  # overrides), the last release that ships a darwin/x64 runtime. Microsoft dropped
+  # Intel macOS support in 1.24.
   target:
     - target: dmg
-      arch: [arm64]
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
   category: public.app-category.video
   hardenedRuntime: true
   gatekeeperAssess: false
