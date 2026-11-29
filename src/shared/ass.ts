@@ -23,9 +23,15 @@ export interface AssStyle {
   alignment?: number // ASS alignment (2 = bottom centre)
 }
 
-/** #RRGGBB -> ASS &H00BBGGRR */
+/** #RGB / #RRGGBB -> ASS &H00BBGGRR */
 export function hexToAss(hex: string): string {
-  const h = hex.replace('#', '').padEnd(6, '0').slice(0, 6)
+  let h = hex.replace('#', '').trim().toLowerCase()
+  // Expand the #RGB shorthand to #RRGGBB before reordering.
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  h = h
+    .replace(/[^0-9a-f]/g, '')
+    .padEnd(6, '0')
+    .slice(0, 6)
   return `&H00${h.slice(4, 6)}${h.slice(2, 4)}${h.slice(0, 2)}`.toUpperCase()
 }
 
@@ -33,13 +39,21 @@ export function hexToAss(hex: string): string {
 export function colorToAss(color: string): string {
   const rgba = /rgba?\(([^)]+)\)/.exec(color)
   if (rgba) {
-    const parts = rgba[1].split(',').map((p) => parseFloat(p.trim()))
-    const [r, g, b, a = 1] = parts
+    const parts = rgba[1].split(',').map((p) => p.trim())
+    const to2 = (n: string | undefined): string =>
+      Math.max(0, Math.min(255, Math.round(parseFloat(n ?? '') || 0)))
+        .toString(16)
+        .padStart(2, '0')
+    const aRaw = parts[3]
+    const aNum = parseFloat(aRaw ?? '')
+    // Tolerate a missing/invalid alpha (opaque) and a "72%" style percentage.
+    let a = Number.isFinite(aNum) ? aNum : 1
+    if (aRaw && aRaw.endsWith('%')) a = aNum / 100
+    a = Math.max(0, Math.min(1, a))
     const alpha = Math.round((1 - a) * 255)
       .toString(16)
       .padStart(2, '0')
-    const to2 = (n: number): string => Math.round(n).toString(16).padStart(2, '0')
-    return `&H${alpha}${to2(b)}${to2(g)}${to2(r)}`.toUpperCase()
+    return `&H${alpha}${to2(parts[2])}${to2(parts[1])}${to2(parts[0])}`.toUpperCase()
   }
   return hexToAss(color)
 }
@@ -47,22 +61,28 @@ export function colorToAss(color: string): string {
 /** Seconds -> ASS timestamp H:MM:SS.cc */
 export function assTime(seconds: number): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0
-  let cs = Math.round((safe % 1) * 100)
-  let total = Math.floor(safe)
-  if (cs === 100) {
-    cs = 99
-    total += 1
-  }
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
+  // Round to whole centiseconds before splitting into fields. Rounding the fractional
+  // part on its own and then clamping 100 -> 99 pushed a subtitle almost a full second
+  // late (e.g. 1.999s became 0:00:02.99 instead of 0:00:02.00).
+  let cs = Math.round(safe * 100)
+  const h = Math.floor(cs / 360000)
+  cs -= h * 360000
+  const m = Math.floor(cs / 6000)
+  cs -= m * 6000
+  const s = Math.floor(cs / 100)
+  cs -= s * 100
   const p2 = (n: number): string => String(n).padStart(2, '0')
   return `${h}:${p2(m)}:${p2(s)}.${p2(cs)}`
 }
 
 /** Neutralise ASS override blocks; braces would otherwise be treated as styling tags. */
 function escapeText(value: string): string {
-  return value.replace(/\{/g, '(').replace(/\}/g, ')')
+  return value
+    .replace(/\{/g, '(')
+    .replace(/\}/g, ')')
+    // ASS reads \N, \n and \h as line breaks / hard spaces. Split the sequence with an
+    // invisible zero-width space so a literal backslash (e.g. a Windows path) survives.
+    .replace(/\\([Nnh])/g, '\\\u200B$1')
 }
 
 export function buildAss(
@@ -77,6 +97,9 @@ export function buildAss(
   const fontSize = Math.max(10, Math.round(h * style.sizeFraction))
   const marginV = Math.max(8, Math.round(h * style.marginFraction))
   const alignment = style.alignment ?? 2
+  // The font name is the other free-text field on the Style line; a comma or newline
+  // would shift every following column, so neutralise those.
+  const fontName = String(style.fontName || 'Arial').replace(/[,\r\n]/g, ' ').trim() || 'Arial'
 
   // BorderStyle 3 draws an opaque box using OutlineColour; Outline is the box padding.
   // BorderStyle 1 draws a plain outline around the glyphs.
@@ -99,7 +122,7 @@ PlayResY: ${h}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,${style.fontName},${fontSize},${hexToAss(style.textColor)},${hexToAss(style.textColor)},${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${borderStyle},${outline},0,${alignment},40,40,${marginV},1
+Style: Default,${fontName},${fontSize},${hexToAss(style.textColor)},${hexToAss(style.textColor)},${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${borderStyle},${outline},0,${alignment},40,40,${marginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

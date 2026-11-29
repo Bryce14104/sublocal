@@ -25,9 +25,13 @@ export interface VocabRule {
 const MAX_TERMS = 400
 const MAX_PHRASE_WORDS = 4
 
-/** Strip everything but letters/digits so "sub local" and "SubLocal" compare equal. */
+/**
+ * Case-fold and drop spaces/hyphens/underscores so "sub local", "Sub-Local" and
+ * "SubLocal" compare equal. Other punctuation (`.`, `#`, `+`, `&` …) is kept, so a
+ * term like ".NET" or "C++" can't collapse onto the ordinary word "net" or "c".
+ */
 function normalize(value: string): string {
-  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+  return value.toLowerCase().replace(/[\s\-_'’]+/g, '')
 }
 
 function levenshtein(a: string, b: string): number {
@@ -136,10 +140,17 @@ function correctText(text: string, rules: VocabRule[]): TextResult {
   let changed = false
   let multiWord = false
   let i = 0
+  // The window must cover both a rule longer than MAX_PHRASE_WORDS *and* the normal
+  // case of a multi-word phrase collapsing onto a one-word rule ("sub local" ->
+  // "SubLocal"), so take the larger of the two rather than the smaller.
+  const phraseWindow = Math.max(
+    MAX_PHRASE_WORDS,
+    rules.reduce((m, r) => Math.max(m, wordCount(r.from)), 1)
+  )
 
   while (i < tokens.length) {
     let matched = false
-    const maxN = Math.min(MAX_PHRASE_WORDS, tokens.length - i)
+    const maxN = Math.min(phraseWindow, tokens.length - i)
     for (let n = maxN; n >= 1; n--) {
       const phrase = tokens
         .slice(i, i + n)

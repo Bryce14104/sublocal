@@ -20,11 +20,16 @@ function pad(n: number, width: number): string {
 /** Format seconds as HH:MM:SS,mmm (SRT) or HH:MM:SS.mmm (VTT). */
 export function formatTimestamp(seconds: number, comma = true): string {
   const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0
-  const ms = Math.round((safe % 1) * 1000)
-  const total = Math.floor(safe)
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
+  // Round to the nearest millisecond *before* splitting into fields. Rounding the
+  // fractional part on its own turns 1.9996s into an invalid ",1000" field instead
+  // of carrying into the next second.
+  let ms = Math.round(safe * 1000)
+  const h = Math.floor(ms / 3600000)
+  ms -= h * 3600000
+  const m = Math.floor(ms / 60000)
+  ms -= m * 60000
+  const s = Math.floor(ms / 1000)
+  ms -= s * 1000
   return `${pad(h, 2)}:${pad(m, 2)}:${pad(s, 2)}${comma ? ',' : '.'}${pad(ms, 3)}`
 }
 
@@ -48,8 +53,11 @@ export function parseTimestamp(input: string): number | null {
   if (!match) return null
   const [, a, b, c] = match
   const secs = Number(c.replace(',', '.'))
-  if (a != null && b != null) return Number(a) * 3600 + Number(b) * 60 + secs
-  if (b != null) return Number(b) * 60 + secs
+  // The regex is greedy, so a two-part "MM:SS" leaves `b` undefined and puts the
+  // minutes in `a` — checking `b` first is what makes MM:SS parse as minutes, not
+  // bare seconds.
+  if (b != null) return Number(a) * 3600 + Number(b) * 60 + secs // H:MM:SS
+  if (a != null) return Number(a) * 60 + secs // MM:SS
   return secs
 }
 
@@ -88,15 +96,17 @@ export function reflow(segments: TranscriptSegment[], options: ExportOptions): C
       continue
     }
     const totalChars = lines.reduce((a, l) => a + l.length, 0) || 1
-    const dur = Math.max(0.4, seg.end - seg.start)
-    let t = seg.start
+    // Deal the cues out as cumulative fractions of the segment span (padded to a 0.4s
+    // minimum). Consecutive cues share a boundary, so they are strictly ordered, never
+    // overlap, and the last ends exactly at the segment end rather than running past it.
+    const span = Math.max(seg.end, seg.start + 0.4) - seg.start
+    let acc = 0
     for (let i = 0; i < lines.length; i += maxLines) {
       const group = lines.slice(i, i + maxLines)
-      const chars = group.reduce((a, l) => a + l.length, 0)
-      const isLast = i + maxLines >= lines.length
-      const end = isLast ? Math.max(seg.end, seg.start + 0.4) : t + (chars / totalChars) * dur
-      out.push({ start: t, end: Math.max(end, t + 0.4), lines: group, speaker: seg.speaker })
-      t = end
+      const start = seg.start + (acc / totalChars) * span
+      acc += group.reduce((a, l) => a + l.length, 0)
+      const end = seg.start + (acc / totalChars) * span
+      out.push({ start, end, lines: group, speaker: seg.speaker })
     }
   }
   return out
@@ -148,7 +158,10 @@ export function toMarkdown(segments: TranscriptSegment[], options: ExportOptions
 }
 
 function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
+  // Prefix anything a spreadsheet treats as a formula, so an exported transcript
+  // can't run as active content when the CSV is opened in Excel or Sheets.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  return `"${safe.replace(/"/g, '""')}"`
 }
 
 /** Marker list (start, end, text) — importable into editors/Excel. */
@@ -169,6 +182,9 @@ export function toCsv(segments: TranscriptSegment[], options: ExportOptions = DE
 
 function xmlEscape(value: string): string {
   return value
+    // XML 1.0 forbids these C0 control characters outright, so drop them rather
+    // than emit FCPXML that Final Cut refuses to import.
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
