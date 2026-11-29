@@ -188,7 +188,7 @@ benefit, then paste three values into the **⚙️ CONFIGURE ME** block at the t
 const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || ''  // Settings → Identifiers
 const POLAR_BENEFIT_ID      = process.env.SUBLOCAL_POLAR_BENEFIT_ID      || ''  // Catalog → Benefits
 const CHECKOUT_URL          = process.env.SUBLOCAL_CHECKOUT_URL          || ''  // Product → Share
-const PRICE_LABEL           = process.env.SUBLOCAL_PRICE_LABEL           || '$49'
+const PRICE_LABEL           = process.env.SUBLOCAL_PRICE_LABEL           || 'A$49.99'
 ```
 
 Until those IDs are set, the app runs in offline-key mode (the Buy button is hidden), so

@@ -17,7 +17,7 @@ need to change:
 const CONFIG = {
   checkoutUrl: 'https://buy.polar.sh/polar_cl_REPLACE_ME',  // your Polar checkout link
   downloadUrl: '#',                                          // where people download the app
-  price: 'A$79',                                             // must match your Polar product
+  price: 'A$49.99',                                          // must match your Polar product
   supportEmail: 'support@example.com'                        // where customers write to
 }
 ```

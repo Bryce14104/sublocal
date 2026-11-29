@@ -37,7 +37,7 @@ export default function LicenseModal({
     else setKey('')
   }
 
-  const price = config?.priceLabel ?? 'A$99.99'
+  const price = config?.priceLabel ?? 'A$49.99'
   const monthlyPrice = config?.priceLabelMonthly ?? ''
   const canSubscribe = Boolean(config?.checkoutUrlMonthly)
   const canBuy = Boolean(config?.checkoutUrl)

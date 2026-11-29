@@ -40,14 +40,14 @@ automatically. No server, no database, nothing to maintain.
    - **Name:** `SubLocal`
    - **Description:** *Local transcription and subtitle editor. Runs entirely on your
      machine — no uploads, no per-minute fees.*
-   - **Pricing:** **One-time purchase**, price **A$99.99** (the lifetime plan)
+   - **Pricing:** **One-time purchase**, price **A$49.99** (the lifetime plan)
    - Optionally also create a second product: **Monthly subscription, A$4.99 AUD** — see
      [Two plans](#two-plans-subscription--lifetime) below
 3. Save. Leave the checkout link handy — you'll need it in step 4.
 
-> **On the price:** $49 USD is a fair, defensible number. The closest comparable,
-> MacWhisper, sells for €39–€79 one-time. You can run a launch discount (e.g. `$29` for
-> the first month via a Polar discount code) to gather reviews, then raise it.
+> **On the price:** A$49.99 (roughly US$33) is a fair, defensible number. The closest
+> comparable, MacWhisper, sells for €39–€79 one-time. You can run a launch discount
+> (e.g. `A$29` for the first month via a Polar discount code) to gather reviews, then raise it.
 
 ---
 
@@ -132,7 +132,7 @@ const POLAR_BENEFIT_ID = process.env.SUBLOCAL_POLAR_BENEFIT_ID || ''
 /** Your Polar checkout link (Product → Share → Copy checkout link) */
 const CHECKOUT_URL = process.env.SUBLOCAL_CHECKOUT_URL || ''
 /** Shown on the Buy button. Set the same price in your Polar product. */
-const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || '$49'
+const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$49.99'
 ```
 
 Paste your values between the quotes:
@@ -141,7 +141,7 @@ Paste your values between the quotes:
 const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || 'b1c2d3e4-....'
 const POLAR_BENEFIT_ID      = process.env.SUBLOCAL_POLAR_BENEFIT_ID      || 'f5e6d7c8-....'
 const CHECKOUT_URL          = process.env.SUBLOCAL_CHECKOUT_URL          || 'https://buy.polar.sh/polar_cl_....'
-const PRICE_LABEL           = process.env.SUBLOCAL_PRICE_LABEL           || '$49'
+const PRICE_LABEL           = process.env.SUBLOCAL_PRICE_LABEL           || 'A$49.99'
 ```
 
 That's it. As soon as both IDs are present the app switches from "offline keys only" to
@@ -243,12 +243,12 @@ All of this is in the Polar dashboard — no code:
 
 - Polar **Starter** is free: **5% + 50¢** per sale, plus **+1.5%** for cards issued
   outside the US.
-- On a **$49** sale to a non-US card you net roughly **$46**.
+- On an **A$49.99** sale to a non-US card you net roughly **A$46**.
 - Past roughly **$1,379/month** in sales, Polar's **$20/mo Pro** plan (3.8% + 40¢) is
   cheaper. Don't switch before then.
 
-**Recommended price:** **A$99.99 AUD one-time**, or **A$4.99 AUD/month**. The lifetime plan
-pays for itself after about 20 months of the monthly plan, which is a fair nudge.
+**Recommended price:** **A$49.99 AUD one-time**, or **A$4.99 AUD/month**. The lifetime plan
+pays for itself after about 10 months of the monthly plan, which is a fair nudge.
 
 ---
 

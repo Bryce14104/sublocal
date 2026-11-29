@@ -61,7 +61,7 @@ const POLAR_BENEFIT_ID = process.env.SUBLOCAL_POLAR_BENEFIT_ID || '6d9cdfce-b2fc
 const CHECKOUT_URL =
   process.env.SUBLOCAL_CHECKOUT_URL || 'https://buy.polar.sh/polar_cl_yGLE4fg5aWNjL6kOnP7repeHE0uEeVkKh70YA05wWzk'
 /** Price shown for the one-off option. Keep this in sync with your Polar product. */
-const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$99.99'
+const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$49.99'
 /**
  * Optional monthly subscription checkout link. Leave empty to show only the one-off
  * option. Set this once the monthly product exists in Polar.

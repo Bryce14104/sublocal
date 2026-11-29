@@ -13,7 +13,7 @@ The interesting part: it does all the work **on the user's own computer**. Nothi
 the internet, and there are no per-minute fees. That's a genuinely good product idea,
 and the app is finished and working — they built it themselves.
 
-They'd like to sell it for a **one-time price of A$99.99**, with an optional A$4.99/month plan and
+They'd like to sell it for a **one-time price of A$49.99**, with an optional A$4.99/month plan and
 a free trial so people can try it first.
 
 ## What you're being asked to do
