@@ -66,7 +66,9 @@ const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$99.99'
  * Optional monthly subscription checkout link. Leave empty to show only the one-off
  * option. Set this once the monthly product exists in Polar.
  */
-const CHECKOUT_URL_MONTHLY = process.env.SUBLOCAL_CHECKOUT_URL_MONTHLY || ''
+const CHECKOUT_URL_MONTHLY =
+  process.env.SUBLOCAL_CHECKOUT_URL_MONTHLY ||
+  'https://buy.polar.sh/polar_cl_IS0VItKuVhmGkqjDEzAWaOgqAPumsl7KCeBk82nyFfD'
 const PRICE_LABEL_MONTHLY = process.env.SUBLOCAL_PRICE_LABEL_MONTHLY || 'A$4.99/month'
 
 /** Polar API host. Use https://sandbox-api.polar.sh while testing. */
