@@ -33,6 +33,9 @@ jobs:
             label: macOS-Intel
             script: dist:mac:x64
             files: release/*.dmg
+            # Microsoft dropped macOS Intel from ONNX Runtime in 1.24, and
+            # transformers.js pins 1.30.0. Only this build needs the older runtime.
+            onnx: '1.23.0'
           - os: windows-latest
             label: Windows
             script: dist:win
@@ -54,6 +57,23 @@ jobs:
       # (electron, ffmpeg-static, onnxruntime-node), so `npm ci` works unattended.
       - name: Install dependencies
         run: npm ci
+
+      # Only the Intel macOS build needs ONNX Runtime 1.23.0 — the last release with a
+      # darwin/x64 runtime. Swapping it in here keeps every other platform on the newest
+      # runtime instead of downgrading them all. Verified: transformers.js transcribes
+      # correctly against 1.23.0.
+      - name: Pin ONNX Runtime for Intel macOS
+        if: matrix.onnx
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm pack "onnxruntime-node@${{ matrix.onnx }}" >/dev/null
+          tar -xzf onnxruntime-node-*.tgz
+          rm -rf "$GITHUB_WORKSPACE/node_modules/onnxruntime-node"
+          cp -R package "$GITHUB_WORKSPACE/node_modules/onnxruntime-node"
+          node -e "console.log('ONNX Runtime pinned to', require('$GITHUB_WORKSPACE/node_modules/onnxruntime-node/package.json').version)"
+          test -d "$GITHUB_WORKSPACE/node_modules/onnxruntime-node/bin/napi-v6/darwin/x64" \
+            || { echo 'ERROR: darwin/x64 ONNX runtime missing - the Intel build would be broken'; exit 1; }
 
       - name: Build
         run: npm run ${{ matrix.script }}
@@ -83,5 +103,7 @@ jobs:
       - name: Create the release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          # A controlled template so every release carries the download table and the
+          # unsigned-build instructions (including the macOS xattr command).
+          body_path: .github/release-notes.md
           files: artifacts/**/*

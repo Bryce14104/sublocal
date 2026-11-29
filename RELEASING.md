@@ -87,26 +87,42 @@ binaries that are CPU-specific. The workflow uses:
 GitHub supports the Intel runner until **August 2027**, after which Intel macOS runners
 are being retired entirely.
 
-### Why the ONNX Runtime is pinned to 1.23.0
+### Why only the Intel build uses an older ONNX Runtime
 
-`package.json` has:
+**Microsoft dropped macOS Intel support in ONNX Runtime 1.24.** 1.23.0 is the last release that
+ships a `darwin/x64` binary, and transformers.js pins 1.30.0 — which has no Intel Mac runtime at
+all. Without special handling, an Intel build would package arm64 native modules and crash the
+moment anyone tried to transcribe.
 
-```json
-"overrides": { "onnxruntime-node": "1.23.0" }
+Rather than downgrading **every** platform, the workflow swaps the runtime in for the Intel job
+only:
+
+```yaml
+- name: Pin ONNX Runtime for Intel macOS
+  if: matrix.onnx
+  run: |
+    cd "$RUNNER_TEMP"
+    npm pack "onnxruntime-node@${{ matrix.onnx }}" >/dev/null
+    tar -xzf onnxruntime-node-*.tgz
+    rm -rf "$GITHUB_WORKSPACE/node_modules/onnxruntime-node"
+    cp -R package "$GITHUB_WORKSPACE/node_modules/onnxruntime-node"
+    test -d "$GITHUB_WORKSPACE/node_modules/onnxruntime-node/bin/napi-v6/darwin/x64"
 ```
 
-**Microsoft dropped macOS Intel support in ONNX Runtime 1.24.** 1.23.0 is the last release
-that ships a `darwin/x64` binary, and transformers.js pins 1.30.0 — which has no Intel Mac
-runtime at all. Without this override, an Intel build would package arm64 native modules and
-crash the moment anyone tried to transcribe.
+So:
 
-I verified the override works: transformers.js 4.3.2 transcribes correctly against ONNX
-Runtime 1.23.0.
+| Build | ONNX Runtime |
+|---|---|
+| macOS Apple Silicon | 1.30.0 (newest) |
+| **macOS Intel** | **1.23.0** |
+| Windows | 1.30.0 |
+| Linux | 1.30.0 |
 
-**The trade-off:** every platform — including Apple Silicon, Windows and Linux — runs ONNX
-Runtime 1.23.0 rather than 1.30.0. It's a stable release and works, but it's ~6 months older.
-If you ever decide Intel Macs aren't worth supporting, remove the override and the
-`macOS-Intel` job and you're back on the newest runtime.
+The step fails loudly if `darwin/x64` isn't present, so a broken Intel build can't ship quietly.
+I verified transformers.js 4.3.2 transcribes correctly against 1.23.0.
+
+**If you drop Intel support later:** remove the `macOS-Intel` job and the `onnx` matrix entry.
+Every platform then runs the newest runtime.
 
 ## Version numbers
 

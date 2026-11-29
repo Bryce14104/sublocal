@@ -1,6 +1,6 @@
 {
   "name": "sublocal",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Local-first transcription and subtitle editor. No uploads, no per-minute fees.",
   "main": "./out/main/index.js",
   "author": "Bryce Hill",
@@ -40,10 +40,7 @@
     "protobufjs@7.6.6": true,
     "electron-winstaller@5.4.0": true,
     "electron@45.5.0": true,
-    "onnxruntime-node@1.23.0": true,
+    "onnxruntime-node@1.30.0": true,
     "fsevents@2.3.3": true
-  },
-  "overrides": {
-    "onnxruntime-node": "1.23.0"
   }
 }
