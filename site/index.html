@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SubLocal — Transcribe video and audio on your own machine</title>
+    <meta
+      name="description"
+      content="SubLocal turns any video or audio file into an accurate transcript and clean subtitles using AI that runs entirely on your computer. No uploads, no account, no per-minute fees."
+    />
+    <meta property="og:title" content="SubLocal — Local transcription &amp; subtitles" />
+    <meta
+      property="og:description"
+      content="Accurate transcripts and subtitles, generated entirely on your own machine. Pay once, own it forever."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="screenshot.png" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◒</text></svg>" />
+
+    <style>
+      :root {
+        --bg: #080a10;
+        --bg-2: #0d1017;
+        --panel: #121826;
+        --panel-2: #18202f;
+        --border: #232d40;
+        --border-soft: #1a2333;
+        --text: #e8edf7;
+        --dim: #8a95a8;
+        --dim-2: #5e6a7d;
+        --accent: #8b7bff;
+        --accent-2: #a596ff;
+        --gold: #f5b942;
+        --green: #3ddc84;
+        --radius: 16px;
+      }
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      html { scroll-behavior: smooth; }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+
+      a { color: inherit; }
+
+      .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+      /* ---------- nav ---------- */
+      nav {
+        position: sticky; top: 0; z-index: 50;
+        backdrop-filter: blur(14px);
+        background: rgba(8, 10, 16, 0.78);
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .nav-inner { display: flex; align-items: center; gap: 14px; height: 64px; }
+      .logo {
+        width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+        font-size: 17px; color: #fff;
+        background: linear-gradient(150deg, var(--accent) 0%, #4a3bd1 100%);
+        box-shadow: 0 6px 18px rgba(110, 92, 255, 0.35);
+      }
+      .brand { font-weight: 650; font-size: 16px; letter-spacing: 0.2px; }
+      .nav-spacer { flex: 1; }
+      .nav a.ghost { color: var(--dim); text-decoration: none; font-size: 14px; }
+      .nav a.ghost:hover { color: var(--text); }
+
+      /* ---------- buttons ---------- */
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        border: none; border-radius: 11px; padding: 13px 24px;
+        font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer;
+        transition: transform 0.12s ease, filter 0.12s ease;
+        white-space: nowrap;
+      }
+      .btn:hover { transform: translateY(-1px); }
+      .btn-primary {
+        background: linear-gradient(160deg, var(--accent-2), var(--accent));
+        color: #fff; box-shadow: 0 10px 30px rgba(110, 92, 255, 0.35);
+      }
+      .btn-primary:hover { filter: brightness(1.08); }
+      .btn-ghost {
+        background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      }
+      .btn-ghost:hover { border-color: #3a4a67; }
+      .btn-sm { padding: 9px 16px; font-size: 13.5px; border-radius: 9px; }
+
+      /* ---------- hero ---------- */
+      header.hero { position: relative; padding: 84px 0 0; overflow: hidden; }
+      .hero::before {
+        content: ""; position: absolute; inset: -40% 0 auto 50%;
+        width: 1100px; height: 800px; transform: translateX(-50%);
+        background: radial-gradient(circle at 50% 40%, rgba(139, 123, 255, 0.22), transparent 62%);
+        pointer-events: none;
+      }
+      .hero-inner { position: relative; text-align: center; }
+      .badge {
+        display: inline-flex; align-items: center; gap: 8px;
+        background: var(--panel); border: 1px solid var(--border);
+        border-radius: 999px; padding: 6px 15px;
+        font-size: 12.5px; color: var(--dim); margin-bottom: 26px;
+      }
+      .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 9px var(--green); }
+      h1 {
+        font-size: clamp(34px, 5.6vw, 60px); line-height: 1.08;
+        font-weight: 700; letter-spacing: -0.022em; margin-bottom: 22px;
+      }
+      h1 .grad {
+        background: linear-gradient(100deg, var(--accent-2), #7ee0d0);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+      }
+      .lede {
+        font-size: clamp(16px, 2vw, 19.5px); color: var(--dim);
+        max-width: 640px; margin: 0 auto 34px;
+      }
+      .cta-row { display: flex; gap: 13px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
+      .cta-note { font-size: 13px; color: var(--dim-2); }
+
+      /* ---------- screenshot ---------- */
+      .shot {
+        margin: 56px auto 0; max-width: 1040px;
+        border-radius: var(--radius); overflow: hidden;
+        border: 1px solid var(--border);
+        box-shadow: 0 40px 100px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(139, 123, 255, 0.08);
+        background: #000;
+      }
+      .shot img { display: block; width: 100%; height: auto; }
+
+      /* ---------- sections ---------- */
+      section { padding: 96px 0; }
+      .eyebrow {
+        font-size: 12px; text-transform: uppercase; letter-spacing: 1.4px;
+        color: var(--accent-2); font-weight: 600; margin-bottom: 14px;
+      }
+      h2 { font-size: clamp(26px, 3.6vw, 38px); font-weight: 680; letter-spacing: -0.015em; line-height: 1.2; }
+      .section-head { max-width: 660px; margin-bottom: 52px; }
+      .section-head p { color: var(--dim); font-size: 17px; margin-top: 16px; }
+
+      .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+      .card {
+        background: var(--panel); border: 1px solid var(--border-soft);
+        border-radius: var(--radius); padding: 26px 24px;
+      }
+      .card h3 { font-size: 17px; font-weight: 620; margin-bottom: 9px; }
+      .card p { color: var(--dim); font-size: 14.5px; }
+      .card .ico {
+        width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+        font-size: 18px; margin-bottom: 16px;
+        background: rgba(139, 123, 255, 0.13); border: 1px solid rgba(139, 123, 255, 0.28);
+      }
+
+      .feature-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px 32px; }
+      .feature {
+        display: flex; gap: 12px; align-items: flex-start;
+        padding: 13px 0; border-bottom: 1px solid var(--border-soft);
+      }
+      .feature .tick { color: var(--green); font-size: 15px; line-height: 1.5; flex: none; }
+      .feature strong { font-weight: 600; }
+      .feature span { color: var(--dim); font-size: 14.5px; }
+
+      .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px; counter-reset: step; }
+      .step { position: relative; padding-left: 54px; }
+      .step::before {
+        counter-increment: step; content: counter(step);
+        position: absolute; left: 0; top: -2px;
+        width: 36px; height: 36px; border-radius: 50%;
+        display: grid; place-items: center;
+        background: linear-gradient(150deg, var(--accent), #4a3bd1);
+        color: #fff; font-weight: 700; font-size: 15px;
+      }
+      .step h3 { font-size: 16.5px; margin-bottom: 6px; }
+      .step p { color: var(--dim); font-size: 14.5px; }
+
+      /* ---------- pricing ---------- */
+      .price-wrap { display: flex; justify-content: center; }
+      .price-card {
+        background: linear-gradient(170deg, var(--panel-2), var(--panel));
+        border: 1px solid rgba(139, 123, 255, 0.35);
+        border-radius: 22px; padding: 40px 38px; max-width: 440px; width: 100%;
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+        text-align: center;
+      }
+      .price-amount { font-size: 52px; font-weight: 720; letter-spacing: -0.03em; }
+      .price-amount small { font-size: 16px; font-weight: 500; color: var(--dim); display: block; margin-top: 4px; letter-spacing: 0; }
+      .price-includes { text-align: left; margin: 28px 0; display: flex; flex-direction: column; gap: 11px; }
+      .price-includes div { display: flex; gap: 11px; font-size: 14.5px; color: var(--dim); }
+      .price-includes .tick { color: var(--green); }
+      .price-card .btn { width: 100%; }
+      .price-fine { font-size: 12.5px; color: var(--dim-2); margin-top: 15px; }
+
+      /* ---------- faq ---------- */
+      .faq { max-width: 760px; margin: 0 auto; }
+      details {
+        border-bottom: 1px solid var(--border-soft); padding: 20px 0;
+      }
+      summary {
+        cursor: pointer; font-weight: 580; font-size: 16.5px; list-style: none;
+        display: flex; justify-content: space-between; gap: 16px; align-items: center;
+      }
+      summary::-webkit-details-marker { display: none; }
+      summary::after { content: "+"; color: var(--dim); font-size: 20px; font-weight: 400; }
+      details[open] summary::after { content: "−"; }
+      details p { color: var(--dim); font-size: 15px; margin-top: 12px; max-width: 640px; }
+
+      /* ---------- footer ---------- */
+      footer {
+        border-top: 1px solid var(--border-soft); padding: 40px 0;
+        color: var(--dim-2); font-size: 13.5px;
+      }
+      .foot-inner { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; }
+      footer a { color: var(--dim); text-decoration: none; }
+      footer a:hover { color: var(--text); }
+
+      @media (max-width: 640px) {
+        section { padding: 68px 0; }
+        header.hero { padding-top: 56px; }
+        .price-card { padding: 32px 24px; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <nav>
+      <div class="wrap nav-inner">
+        <div class="logo">◒</div>
+        <span class="brand">SubLocal</span>
+        <span class="nav-spacer"></span>
+        <a class="ghost" href="#features">Features</a>
+        <a class="ghost" href="#pricing">Pricing</a>
+        <a class="btn btn-primary btn-sm" data-checkout href="#">Get SubLocal</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="wrap hero-inner">
+        <div class="badge"><span class="dot"></span> Runs offline · macOS · Windows · Linux</div>
+
+        <h1>Transcribe video and audio<br /><span class="grad">on your own machine.</span></h1>
+
+        <p class="lede">
+          SubLocal turns any video or audio file into an accurate transcript and clean subtitles —
+          using AI that runs entirely on your computer. No uploads. No account. No per-minute fees.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" data-download href="#">Download free</a>
+          <a class="btn btn-ghost" data-checkout href="#">Buy for <span data-price>A$79</span></a>
+        </div>
+        <p class="cta-note">Free to try — 120 minutes of transcription, no account needed.</p>
+      </div>
+
+      <div class="wrap">
+        <div class="shot">
+          <img src="screenshot.png" alt="SubLocal transcribing a video, showing the transcript and subtitles" />
+        </div>
+      </div>
+    </header>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow">Why local</div>
+          <h2>Your audio never leaves your computer.</h2>
+          <p>
+            Most transcription tools upload your recordings to a server and charge you by the minute.
+            SubLocal runs the AI on your own hardware — so private interviews, client calls and
+            unreleased content stay private, and you never pay per minute again.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="ico">🔒</div>
+            <h3>Private by design</h3>
+            <p>Nothing is uploaded, ever. There's no account, no cloud, and no server holding your recordings.</p>
+          </div>
+          <div class="card">
+            <div class="ico">∞</div>
+            <h3>Pay once, own it</h3>
+            <p>No subscription and no per-minute billing. Buy it once and transcribe as much as you like.</p>
+          </div>
+          <div class="card">
+            <div class="ico">✈️</div>
+            <h3>Works offline</h3>
+            <p>Download a model once and it works on a plane, in a studio, or anywhere with no signal.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" style="background: var(--bg-2); border-block: 1px solid var(--border-soft)">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow">Features</div>
+          <h2>Everything you need to go from file to finished subtitles.</h2>
+        </div>
+
+        <div class="feature-list">
+          <div class="feature"><span class="tick">✓</span><span><strong>Accurate local AI.</strong> Pick your speed/accuracy tier, from fast drafts to studio quality.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>90+ languages</strong> with auto-detect, plus translate foreign audio into English.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Custom vocabulary.</strong> Names, brands and jargon get spelled exactly right — not guessed at.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Word-level timings</strong> with karaoke-style preview as the audio plays.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Direct video support.</strong> MP4, MOV, MKV, WebM, MP3, WAV and more — no converting first.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Batch queue.</strong> Drop in a folder of videos and let it work through them.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Subtitle exports.</strong> SRT and VTT with max characters per line and lines per caption.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Editor-ready output.</strong> Plain text, Markdown, timed markers CSV, and FCPXML.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Burn captions in.</strong> Render styled subtitles straight onto an MP4 for social clips.</span></div>
+          <div class="feature"><span class="tick">✓</span><span><strong>Fast proofreading.</strong> Find &amp; replace, split and merge segments, keyboard shortcuts.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow">How it works</div>
+          <h2>Three steps. No setup.</h2>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <h3>Drop in your file</h3>
+            <p>Drag in a video or audio file, or point it at a whole folder.</p>
+          </div>
+          <div class="step">
+            <h3>Transcribe</h3>
+            <p>Pick an accuracy tier and hit go. It runs on your machine — nothing is uploaded.</p>
+          </div>
+          <div class="step">
+            <h3>Edit and export</h3>
+            <p>Fix any wording, then export subtitles or burn the captions into the video.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" style="background: var(--bg-2); border-block: 1px solid var(--border-soft)">
+      <div class="wrap">
+        <div class="section-head" style="margin-inline: auto; text-align: center">
+          <div class="eyebrow">Pricing</div>
+          <h2>Buy once. Use it forever.</h2>
+        </div>
+
+        <div class="price-wrap">
+          <div class="price-card">
+            <div class="price-amount"><span data-price>A$79</span><small>one-time purchase</small></div>
+
+            <div class="price-includes">
+              <div><span class="tick">✓</span><span>Unlimited transcription — no per-minute fees</span></div>
+              <div><span class="tick">✓</span><span>All accuracy tiers, including the studio model</span></div>
+              <div><span class="tick">✓</span><span>Every v1.x update included</span></div>
+              <div><span class="tick">✓</span><span>Use on up to 3 devices</span></div>
+              <div><span class="tick">✓</span><span>macOS, Windows and Linux</span></div>
+              <div><span class="tick">✓</span><span>Works offline, forever</span></div>
+            </div>
+
+            <a class="btn btn-primary" data-checkout href="#">Buy SubLocal</a>
+            <p class="price-fine">Try it free first — 120 minutes, no account required.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="section-head" style="margin-inline: auto; text-align: center">
+          <div class="eyebrow">Questions</div>
+          <h2>Good to know</h2>
+        </div>
+
+        <div class="faq">
+          <details open>
+            <summary>Does my audio get uploaded anywhere?</summary>
+            <p>No. SubLocal runs the speech model on your own computer. Your recordings never leave your machine, and there's no account or cloud storage involved.</p>
+          </details>
+          <details>
+            <summary>Do I need an internet connection?</summary>
+            <p>Only the first time, to download a speech model (roughly 40&nbsp;MB to 1&nbsp;GB depending on the accuracy tier). After that it works completely offline.</p>
+          </details>
+          <details>
+            <summary>How accurate is it?</summary>
+            <p>Accuracy depends on the model tier you choose. Fast models are great for quick drafts; the studio model is best for final subtitles. You can switch between them at any time.</p>
+          </details>
+          <details>
+            <summary>What can I export?</summary>
+            <p>Subtitles (SRT, VTT), documents (plain text, Markdown), timed markers (CSV) and Final Cut Pro XML — plus the option to burn styled captions straight into an MP4.</p>
+          </details>
+          <details>
+            <summary>Is there a free trial?</summary>
+            <p>Yes — 120 minutes of transcription, no account or card required. Everything else, including exports, works during the trial.</p>
+          </details>
+          <details>
+            <summary>What if I'm not happy with it?</summary>
+            <p>Get in touch and we'll sort it out. If it's not for you, we'll refund the purchase.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap foot-inner">
+        <span>© <span id="year"></span> SubLocal. All rights reserved.</span>
+        <span>
+          <a data-support href="#">Support</a>
+          &nbsp;·&nbsp;
+          <a href="#pricing">Pricing</a>
+        </span>
+      </div>
+    </footer>
+
+    <script>
+      // ------------------------------------------------------------------
+      //  ✏️  EDIT THIS BLOCK — nothing else on the page needs changing.
+      // ------------------------------------------------------------------
+      const CONFIG = {
+        // Your Polar checkout link (Polar → Catalog → Checkout Links)
+        checkoutUrl: 'https://buy.polar.sh/polar_cl_REPLACE_ME',
+        // Where people download the app. A GitHub Releases page works well:
+        // https://github.com/YOURNAME/sublocal/releases/latest
+        downloadUrl: '#',
+        // Shown on the buttons — keep it in sync with your Polar product price
+        price: 'A$79',
+        // The address customers should write to
+        supportEmail: 'support@example.com'
+      }
+      // ------------------------------------------------------------------
+
+      document.querySelectorAll('[data-checkout]').forEach((el) => (el.href = CONFIG.checkoutUrl))
+      document.querySelectorAll('[data-download]').forEach((el) => (el.href = CONFIG.downloadUrl))
+      document.querySelectorAll('[data-price]').forEach((el) => (el.textContent = CONFIG.price))
+      document.querySelectorAll('[data-support]').forEach(
+        (el) => (el.href = 'mailto:' + CONFIG.supportEmail)
+      )
+      document.getElementById('year').textContent = new Date().getFullYear()
+    </script>
+  </body>
+</html>

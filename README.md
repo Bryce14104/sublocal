@@ -93,13 +93,24 @@ Artifacts are written to `release/`. Cross-building: build Windows on Windows an
 
 ```
 src/
-  main/       Electron main — window, IPC, ffmpeg, Whisper, model cache, batch runner
+  main/       Electron main — window, IPC, ffmpeg, Whisper, model cache, batch, licensing
   preload/    contextBridge API exposed to the renderer
   renderer/   React UI
-  shared/     types + formatting/export logic (used by both processes)
+  shared/     types + formatting/export/licence logic (used by both processes)
+site/
+  index.html  the marketing/landing page (static, no build step)
 scripts/
-  smoke.mjs   standalone check of the ffmpeg + Whisper pipeline
+  smoke.mjs        standalone check of the ffmpeg + Whisper pipeline
+  make-license.mjs issues offline licence keys
 ```
+
+## Docs
+
+- **[SETUP.md](SETUP.md)** — how to set up selling: Polar account, product, licence keys, sandbox
+  testing, packaging, and day-to-day operations.
+- **[FOR-PARENTS.md](FOR-PARENTS.md)** — a plain-English explanation for a parent or guardian who
+  needs to own the payment account.
+- **[site/README.md](site/README.md)** — how to configure and host the landing page.
 
 ## Not implemented yet (and why)
 
