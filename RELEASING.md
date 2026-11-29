@@ -14,7 +14,7 @@ The workflow lives at `.github/workflows/release.yml` and builds all three platf
 2. **Push this project to it.** From the project folder:
 
    ```bash
-   git remote add origin https://github.com/YOURNAME/sublocal.git
+   git remote add origin https://github.com/Bryce14104/sublocal.git
    git branch -M main
    git push -u origin main
    ```
@@ -29,7 +29,7 @@ git push origin v1.0.0
 ```
 
 That triggers the workflow. When it finishes (10–15 minutes), you'll have a release at
-`https://github.com/YOURNAME/sublocal/releases` containing the `.dmg`, `.exe` and `.AppImage`.
+`https://github.com/Bryce14104/sublocal/releases` containing the `.dmg`, `.exe` and `.AppImage`.
 
 You can also run the workflow manually from the **Actions** tab without tagging — it'll
 produce downloadable artifacts, but no public release.
@@ -39,7 +39,7 @@ produce downloadable artifacts, but no public release.
 Once the first release exists, set the download URL in `site/index.html`:
 
 ```js
-downloadUrl: 'https://github.com/YOURNAME/sublocal/releases/latest'
+downloadUrl: 'https://github.com/Bryce14104/sublocal/releases/latest'
 ```
 
 The **Download free** button reappears automatically. Re-upload the `site` folder to Netlify.

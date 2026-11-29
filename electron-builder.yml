@@ -45,6 +45,9 @@ win:
   files:
     - '!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
     - '!**/node_modules/onnxruntime-node/bin/napi-v6/linux/**'
+    # We only build an x64 installer, so the arm64 runtime is ~69 MB of dead weight.
+    # Re-enable this if you ever add a Windows arm64 build.
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
 
 nsis:
   oneClick: false
@@ -60,3 +63,5 @@ linux:
   files:
     - '!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
     - '!**/node_modules/onnxruntime-node/bin/napi-v6/win32/**'
+    # We only build x64 Linux artifacts, so drop the arm64 runtime too.
+    - '!**/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**'

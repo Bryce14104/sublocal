@@ -46,13 +46,14 @@ const PUBLIC_KEY_B64 = 'MCowBQYDK2VwAyEAgeLAgnviCLRXLaIey4Np5lnU29OjOFvI5VSrx38i
 //     so it is safe to ship inside the build.
 // ---------------------------------------------------------------------------
 /** Polar → Settings → Identifiers → Organization ID */
-const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || ''
+const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || '2917fbb2-c55b-4bef-90fa-1c391c12abe4'
 /** Polar → Catalog → Benefits → your License Keys benefit → ID */
-const POLAR_BENEFIT_ID = process.env.SUBLOCAL_POLAR_BENEFIT_ID || ''
+const POLAR_BENEFIT_ID = process.env.SUBLOCAL_POLAR_BENEFIT_ID || '6d9cdfce-b2fc-46bf-b4fd-c2b9e56b62cb'
 /** Your Polar checkout link (Product → Share → Copy checkout link) */
-const CHECKOUT_URL = process.env.SUBLOCAL_CHECKOUT_URL || ''
+const CHECKOUT_URL =
+  process.env.SUBLOCAL_CHECKOUT_URL || 'https://buy.polar.sh/polar_cl_yGLE4fg5aWNjL6kOnP7repeHE0uEeVkKh70YA05wWzk'
 /** Shown on the Buy button. Set the same price in your Polar product. */
-const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || '$49'
+const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || 'A$79'
 
 /** Polar API host. Use https://sandbox-api.polar.sh while testing. */
 const POLAR_API = process.env.SUBLOCAL_POLAR_API || 'https://api.polar.sh'
