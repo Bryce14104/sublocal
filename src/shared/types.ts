@@ -1,4 +1,7 @@
 /** Types shared between the main process, preload bridge, and renderer UI. */
+import type { LicenseState, LicenseConfig, ActivateResult } from './license'
+
+export type { LicenseState, LicenseConfig, ActivateResult, LicenseStatus, LicenseProvider } from './license'
 
 export interface TranscriptWord {
   text: string
@@ -158,4 +161,10 @@ export interface Api {
   cancelBatch(): Promise<void>
   onBatchProgress(cb: (p: BatchItemProgress) => void): () => void
   revealInFolder(path: string): Promise<void>
+  licenseState(): Promise<LicenseState>
+  licenseConfig(): Promise<LicenseConfig>
+  activateLicense(key: string): Promise<ActivateResult>
+  deactivateLicense(): Promise<LicenseState>
+  refreshLicense(): Promise<LicenseState>
+  openCheckout(): Promise<string>
 }

@@ -115,6 +115,56 @@ These are deliberately deferred rather than half-built:
 - **`.docx` / `.pdf` export** — `.txt`/`.md` cover most needs without extra dependencies.
 - **Global transcript search library** — needs a persistent local index.
 
+## Licensing
+
+SubLocal ships with a working licence system: a **free trial** (120 minutes of audio), then a
+one-time key to keep transcribing. Everything else — playback, editing, exporting — stays
+available, so an expired trial never holds your work hostage.
+
+Two backends sit behind one interface:
+
+| Provider | How it works | Use for |
+|---|---|---|
+| `offline` (default) | Ed25519-signed keys verified locally with a public key embedded in the app. No server, works forever offline. | One-time / lifetime licences |
+| `lemonsqueezy` | Activate/validate/deactivate against the Lemon Squeezy licence API. | Device limits, revocation, subscriptions |
+
+Configure with environment variables (or edit the constants at the top of `src/main/license.ts`):
+
+```bash
+SUBLOCAL_LICENSE_PROVIDER=lemonsqueezy
+SUBLOCAL_CHECKOUT_URL=https://your-store.lemonsqueezy.com/checkout/buy/YOUR-PRODUCT-ID
+SUBLOCAL_LEMONSQUEEZY_API=https://api.lemonsqueezy.com
+```
+
+### Issuing offline keys
+
+The keypair was generated into `~/.sublocal-license/` (outside the repo). The **private key**
+(`private.pem`, mode 600) signs licences; the matching public key is embedded in
+`src/main/license.ts`.
+
+```bash
+# Lifetime licence, all v1.x updates
+node scripts/make-license.mjs --name "Jane Doe" --email jane@example.com
+
+# Licence that expires on a date
+node scripts/make-license.mjs --name "Acme Ltd" --expires 2027-01-01
+```
+
+Paste the printed key into the app's **Licence** dialog.
+
+> ⚠️ **Back up `~/.sublocal-license/private.pem` and never commit or share it.** Anyone with it can
+> mint licences. If you lose it you cannot issue keys that existing installs will accept — you'd
+> have to ship a new build with a new public key.
+
+### Behaviour
+
+- The key is stored encrypted via Electron `safeStorage` (OS keychain) where available.
+- An unvalidated provider licence keeps working for **30 days offline** — a paying customer is
+  never locked out by a dropped connection.
+- Validation failures only downgrade on an explicit "not valid" answer, never on a network error.
+- Licences carry a `major` field, which is the hook for **paid major-version upgrades** (a v1 key
+  keeps working through all 1.x; a v2 release can require a new key).
+
 ## Notes
 
 - Burned-in captions are written as a real ASS file whose script resolution matches the video,

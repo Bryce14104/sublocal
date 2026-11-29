@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { transcribeFile } from './transcriber'
+import { recordUsage } from './license'
 import { exportContent } from '@shared/format'
 import type { BatchRequest, BatchItemProgress } from '@shared/types'
 
@@ -43,6 +44,8 @@ export async function runBatch(
       )
 
       onProgress({ ...base, status: 'exporting', progress: 100, message: 'Writing file…' })
+
+      await recordUsage(result.duration / 60)
 
       const outName = basename(path, extname(path)) + '.' + req.format
       const outPath = join(req.outputDir, outName)

@@ -36,6 +36,7 @@ export default function BatchModal({
   const [format, setFormat] = useState<Exclude<ExportFormat, 'csv' | 'fcpxml'>>('srt')
   const [items, setItems] = useState<Record<string, BatchItemProgress>>({})
   const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
   const orderRef = useRef<string[]>([])
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export default function BatchModal({
     if (!files.length || !outputDir) return
     setRunning(true)
     setItems({})
+    setRunError(null)
     orderRef.current = []
     try {
       await window.api.runBatch({
@@ -87,6 +89,13 @@ export default function BatchModal({
         format,
         options: exportOptions
       })
+    } catch (err) {
+      const msg = (err as Error).message ?? String(err)
+      setRunError(
+        msg.includes('TRIAL_EXHAUSTED')
+          ? 'Your free trial minutes are used up. Enter a licence key to keep transcribing.'
+          : `Batch failed: ${msg}`
+      )
     } finally {
       setRunning(false)
     }
@@ -171,6 +180,7 @@ export default function BatchModal({
           {translate ? 'translate to English' : 'transcribe as spoken'}
           {vocabulary.trim() ? ' · custom vocabulary on' : ''}
         </div>
+        {runError && <div className="license-error">{runError}</div>}
       </div>
 
       <div className="batch-list">

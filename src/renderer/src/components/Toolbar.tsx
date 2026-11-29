@@ -1,5 +1,5 @@
 import type * as React from 'react'
-import type { ModelInfo, OpenedMedia } from '@shared/types'
+import type { LicenseState, ModelInfo, OpenedMedia } from '@shared/types'
 
 export const LANGUAGES: Array<{ code: string; name: string }> = [
   { code: 'auto', name: 'Auto-detect' },
@@ -42,6 +42,8 @@ interface Props {
   vocabulary: string
   styleKey: string
   busy: boolean
+  license: LicenseState | null
+  onOpenLicense: () => void
   onPickFile: () => void
   onOpenBatch: () => void
   onTranscribe: () => void
@@ -62,6 +64,8 @@ export default function Toolbar({
   vocabulary,
   styleKey,
   busy,
+  license,
+  onOpenLicense,
   onPickFile,
   onOpenBatch,
   onTranscribe,
@@ -98,6 +102,19 @@ export default function Toolbar({
         </div>
 
         <div className="appbar-actions">
+          <button
+            className={`license-chip${license?.licensed ? ' license-chip-on' : ''}${
+              license && !license.licensed && license.trialMinutesLeft === 0 ? ' license-chip-warn' : ''
+            }`}
+            onClick={onOpenLicense}
+            title={license?.licensed ? 'Licensed — click for details' : 'Free trial — click to buy or enter a key'}
+          >
+            {license?.licensed
+              ? '✓ Licensed'
+              : license
+                ? `Trial · ${license.trialMinutesLeft} min left`
+                : 'Licence'}
+          </button>
           <button className="btn-ghost" onClick={onOpenBatch} disabled={busy}>
             Batch
           </button>

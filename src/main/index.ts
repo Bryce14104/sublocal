@@ -6,6 +6,15 @@ import { transcribeFile } from './transcriber'
 import { burnInSubtitles } from './ffmpeg'
 import { listModels, downloadModel, deleteModel, getModelDef } from './models'
 import { runBatch, cancelBatch } from './batch'
+import {
+  getState as licenseState,
+  activate as licenseActivate,
+  deactivate as licenseDeactivate,
+  canTranscribe,
+  recordUsage,
+  getConfig as licenseConfig,
+  refresh as licenseRefresh
+} from './license'
 import type {
   TranscribeOptions,
   SaveRequest,
@@ -152,10 +161,33 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('transcribe', async (event, options: TranscribeOptions & { path: string }) => {
+    const { allowed } = await canTranscribe()
+    if (!allowed) throw new Error('TRIAL_EXHAUSTED')
+
     const send = (p: TranscribeProgress): void => {
       if (!event.sender.isDestroyed()) event.sender.send('transcribe:progress', p)
     }
-    return transcribeFile(options.path, options, send)
+    const result = await transcribeFile(options.path, options, send)
+    await recordUsage(result.duration / 60)
+    return result
+  })
+
+  // ---------------- licence ----------------
+
+  ipcMain.handle('license:state', async () => licenseState())
+
+  ipcMain.handle('license:config', async () => licenseConfig())
+
+  ipcMain.handle('license:activate', async (_e, key: string) => licenseActivate(key))
+
+  ipcMain.handle('license:deactivate', async () => licenseDeactivate())
+
+  ipcMain.handle('license:refresh', async () => licenseRefresh())
+
+  ipcMain.handle('license:checkout', async () => {
+    const url = licenseConfig().checkoutUrl
+    if (url) await shell.openExternal(url)
+    return url
   })
 
   ipcMain.handle('export:save', async (_event, req: SaveRequest): Promise<string | null> => {
@@ -194,6 +226,9 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('batch:run', async (event, req: BatchRequest): Promise<void> => {
+    const { allowed } = await canTranscribe()
+    if (!allowed) throw new Error('TRIAL_EXHAUSTED')
+
     const send = (item: BatchItemProgress): void => {
       if (!event.sender.isDestroyed()) event.sender.send('batch:progress', item)
     }

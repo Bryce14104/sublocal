@@ -3,6 +3,8 @@ import type * as React from 'react'
 import type {
   ExportFormat,
   ExportOptions,
+  LicenseConfig,
+  LicenseState,
   ModelDownloadProgress,
   ModelInfo,
   OpenedMedia,
@@ -20,6 +22,7 @@ import ModelsModal from './components/ModelsModal'
 import VocabularyModal from './components/VocabularyModal'
 import ExportModal from './components/ExportModal'
 import BatchModal from './components/BatchModal'
+import LicenseModal from './components/LicenseModal'
 
 interface Working {
   kind: 'transcribe' | 'burn'
@@ -69,6 +72,9 @@ export default function App(): React.JSX.Element {
   const [showExport, setShowExport] = useState(false)
   const [showBatch, setShowBatch] = useState(false)
   const [showFind, setShowFind] = useState(false)
+  const [showLicense, setShowLicense] = useState(false)
+  const [license, setLicense] = useState<LicenseState | null>(null)
+  const [licenseCfg, setLicenseCfg] = useState<LicenseConfig | null>(null)
   const [batchFiles, setBatchFiles] = useState<OpenedMedia[] | null>(null)
   const [modelProgress, setModelProgress] = useState<Record<string, number>>({})
   const [modelEvent, setModelEvent] = useState<ModelDownloadProgress | null>(null)
@@ -108,6 +114,13 @@ export default function App(): React.JSX.Element {
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Licence: load state, then quietly re-check any provider licence in the background.
+  useEffect(() => {
+    void window.api.licenseState().then(setLicense)
+    void window.api.licenseConfig().then(setLicenseCfg)
+    void window.api.refreshLicense().then(setLicense)
   }, [])
 
   useEffect(() => {
@@ -201,6 +214,11 @@ export default function App(): React.JSX.Element {
 
   const transcribe = useCallback(async () => {
     if (!media) return
+    if (license && !license.canTranscribe) {
+      setShowLicense(true)
+      flash('Your free trial minutes are used up — enter a licence key to keep transcribing.')
+      return
+    }
     const selected = models.find((m) => m.key === model)
     if (selected && !selected.cached) {
       flash(`Downloading ${selected.label}… this happens once.`)
@@ -221,11 +239,18 @@ export default function App(): React.JSX.Element {
       const fixes = result.corrections ? ` · ${result.corrections} vocabulary fix${result.corrections === 1 ? '' : 'es'}` : ''
       flash(`Transcribed ${result.segments.length} segments${result.wordLevel ? ' (word-level timings)' : ''}${fixes}.`)
     } catch (err) {
-      flash(`Transcription failed: ${(err as Error).message ?? err}`)
+      const msg = (err as Error).message ?? String(err)
+      if (msg.includes('TRIAL_EXHAUSTED')) {
+        setShowLicense(true)
+        flash('Free trial minutes are used up.')
+      } else {
+        flash(`Transcription failed: ${msg}`)
+      }
     } finally {
       setWorking(null)
+      void window.api.licenseState().then(setLicense)
     }
-  }, [media, model, language, translate, vocabulary, models, flash])
+  }, [media, model, language, translate, vocabulary, models, flash, license])
 
   const updateSegment = useCallback((id: number, patch: Partial<TranscriptSegment>) => {
     setSegments((prev) =>
@@ -365,6 +390,21 @@ export default function App(): React.JSX.Element {
     }
   }, [media, segments, styleKey, exportOptions, flash])
 
+  const activateLicense = useCallback(
+    async (key: string): Promise<string | null> => {
+      const res = await window.api.activateLicense(key)
+      setLicense(res.state)
+      if (res.ok) flash('Licence activated — thank you!')
+      return res.ok ? null : (res.error ?? 'Activation failed.')
+    },
+    [flash]
+  )
+
+  const deactivateLicense = useCallback(async () => {
+    setLicense(await window.api.deactivateLicense())
+    flash('Licence deactivated on this device.')
+  }, [flash])
+
   // Keyboard shortcuts: space, ←/→ (3s), [ ] (speed), Cmd/Ctrl+F (find).
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -409,6 +449,8 @@ export default function App(): React.JSX.Element {
         vocabulary={vocabulary}
         styleKey={styleKey}
         busy={busy}
+        license={license}
+        onOpenLicense={() => setShowLicense(true)}
         onPickFile={pickFile}
         onOpenBatch={() => {
           setBatchFiles(null)
@@ -525,6 +567,19 @@ export default function App(): React.JSX.Element {
           onOptions={setExportOptions}
           onExport={doExport}
           onClose={() => setShowExport(false)}
+        />
+      )}
+
+      {showLicense && license && (
+        <LicenseModal
+          state={license}
+          config={licenseCfg}
+          onClose={() => setShowLicense(false)}
+          onActivate={activateLicense}
+          onDeactivate={deactivateLicense}
+          onBuy={() => {
+            void window.api.openCheckout()
+          }}
         />
       )}
 

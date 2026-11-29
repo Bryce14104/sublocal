@@ -45,7 +45,13 @@ const api: Api = {
     ipcRenderer.on('batch:progress', listener)
     return () => ipcRenderer.removeListener('batch:progress', listener)
   },
-  revealInFolder: (path: string) => ipcRenderer.invoke('shell:reveal', path)
+  revealInFolder: (path: string) => ipcRenderer.invoke('shell:reveal', path),
+  licenseState: () => ipcRenderer.invoke('license:state'),
+  licenseConfig: () => ipcRenderer.invoke('license:config'),
+  activateLicense: (key: string) => ipcRenderer.invoke('license:activate', key),
+  deactivateLicense: () => ipcRenderer.invoke('license:deactivate'),
+  refreshLicense: () => ipcRenderer.invoke('license:refresh'),
+  openCheckout: () => ipcRenderer.invoke('license:checkout')
 }
 
 contextBridge.exposeInMainWorld('api', api)
