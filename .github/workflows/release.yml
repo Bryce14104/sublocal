@@ -105,9 +105,10 @@ jobs:
         with:
           path: artifacts
 
-      # Uses the gh CLI (preinstalled on runners) rather than a third-party action.
-      # --notes-file reads the template directly and the release is created or updated,
-      # so this also repairs a release whose notes came out empty.
+      # Uses the GitHub REST API directly with an explicit draft:false. The gh CLI
+      # produced releases that were only visible to the workflow token (the job's own
+      # verification passed while the public API returned 404), so the release state is
+      # now set explicitly and verified from the *unauthenticated* API at the end.
       - name: Publish the release
         shell: bash
         env:
@@ -115,22 +116,34 @@ jobs:
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY/releases"
+          auth="Authorization: Bearer $GH_TOKEN"
 
-          mapfile -t files < <(find artifacts -type f | sort)
-          echo "Publishing $tag with ${#files[@]} files"
           test -s .github/release-notes.md || { echo 'ERROR: release notes template missing or empty'; exit 1; }
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release edit "$tag" --title "SubLocal $tag" --notes-file .github/release-notes.md
-            gh release upload "$tag" "${files[@]}" --clobber
+          payload=$(jq -n --arg tag "$tag" --arg name "SubLocal $tag" \
+            --rawfile body .github/release-notes.md \
+            '{tag_name:$tag, name:$name, body:$body, draft:false, prerelease:false}')
+
+          existing=$(curl -sS -H "$auth" -H 'Accept: application/vnd.github+json' "$api/tags/$tag" | jq -r '.id // empty')
+          if [ -n "$existing" ]; then
+            echo "Updating existing release $existing"
+            curl -sS -X PATCH -H "$auth" -H 'Accept: application/vnd.github+json' "$api/$existing" -d "$payload" \
+              | jq -r '"updated: " + .tag_name + " draft=" + (.draft|tostring)'
           else
-            gh release create "$tag" \
-              --title "SubLocal $tag" \
-              --notes-file .github/release-notes.md \
-              "${files[@]}"
+            echo "Creating release $tag"
+            curl -sS -X POST -H "$auth" -H 'Accept: application/vnd.github+json' "$api" -d "$payload" \
+              | jq -r '"created: " + .tag_name + " draft=" + (.draft|tostring)'
           fi
 
-          echo "--- verifying the notes were applied ---"
-          gh release view "$tag" --json body --jq '.body' | grep -q 'xattr -cr' \
-            || { echo 'ERROR: release notes do not contain the install instructions'; exit 1; }
-          echo "OK: release notes contain the install instructions"
+          mapfile -t files < <(find artifacts -type f | sort)
+          echo "Uploading ${#files[@]} assets"
+          gh release upload "$tag" "${files[@]}" --clobber
+
+          # Verify the way a visitor sees it: unauthenticated, so drafts do NOT count.
+          code=$(curl -s -o /tmp/public.json -w '%{http_code}' "$api/tags/$tag")
+          echo "public API -> HTTP $code"
+          [ "$code" = "200" ] || { echo 'ERROR: release is not publicly visible (draft?)'; cat /tmp/public.json; exit 1; }
+          jq -r '.draft' /tmp/public.json | grep -qx false || { echo 'ERROR: release is still a draft'; exit 1; }
+          grep -q 'xattr -cr' /tmp/public.json || { echo 'ERROR: install instructions missing from the public release notes'; exit 1; }
+          echo "OK: release is public, not a draft, and contains the install instructions"
