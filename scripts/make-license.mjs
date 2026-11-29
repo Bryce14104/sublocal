@@ -16,14 +16,19 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 function arg(name, fallback) {
+  // Support both "--name value" and "--name=value".
+  const pref = `--${name}=`
+  const eq = process.argv.find((a) => a.startsWith(pref))
+  if (eq) return eq.slice(pref.length)
   const i = process.argv.indexOf(`--${name}`)
   if (i === -1) return fallback
   const v = process.argv[i + 1]
   return v && !v.startsWith('--') ? v : true
 }
 
-const keyPath = arg('key', join(process.env.HOME, '.sublocal-license', 'private.pem'))
-if (keyPath === true) {
+const home = process.env.HOME || process.env.USERPROFILE || ''
+const keyPath = arg('key', home ? join(home, '.sublocal-license', 'private.pem') : undefined)
+if (!keyPath || keyPath === true) {
   console.error('Usage: node scripts/make-license.mjs [--key path] [--name N] [--email E] [--major 1] [--expires YYYY-MM-DD]')
   process.exit(1)
 }
@@ -41,6 +46,11 @@ const name = arg('name', undefined)
 const email = arg('email', undefined)
 const major = arg('major', 1)
 const expires = arg('expires', undefined)
+// A bare `--expires` with no date must not silently mint a never-expiring licence.
+if (expires === true) {
+  console.error('--expires needs a date, e.g. --expires 2027-01-01')
+  process.exit(1)
+}
 
 const payload = {
   v: 1,

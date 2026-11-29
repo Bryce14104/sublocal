@@ -5,3 +5,10 @@ out
 *.log
 release
 *.tsbuildinfo
+
+# Signing keys / secrets must never be committed — the licence private key is the
+# only thing standing between the public and free licence keys.
+*.pem
+.env
+.env.*
+.sublocal-license

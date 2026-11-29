@@ -10,11 +10,11 @@ Your child has built **SubLocal** — a desktop application for macOS, Windows a
 video and audio files into written transcripts and subtitles.
 
 The interesting part: it does all the work **on the user's own computer**. Nothing is uploaded to
-the internet, and there's no subscription or per-minute fee. That's a genuinely good product idea,
+the internet, and there are no per-minute fees. That's a genuinely good product idea,
 and the app is finished and working — they built it themselves.
 
-They'd like to sell it for a **one-time price** (about A$79), with a free trial so people can try
-it first.
+They'd like to sell it for a **one-time price of A$99.99**, with an optional A$4.99/month plan and
+a free trial so people can try it first.
 
 ## What you're being asked to do
 
