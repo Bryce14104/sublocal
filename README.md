@@ -125,16 +125,23 @@ Two backends sit behind one interface:
 
 | Provider | How it works | Use for |
 |---|---|---|
-| `offline` (default) | Ed25519-signed keys verified locally with a public key embedded in the app. No server, works forever offline. | One-time / lifetime licences |
-| `lemonsqueezy` | Activate/validate/deactivate against the Lemon Squeezy licence API. | Device limits, revocation, subscriptions |
+| `offline` (default) | Ed25519-signed keys verified locally with a public key embedded in the app. No server, works forever offline. | One-time / lifetime licences, or selling before your store is set up |
+| `polar` | Activate/validate/deactivate against Polar's public licence API. Polar is the merchant of record (handles global tax), generates and emails keys, enforces the device limit, and revokes on refunds. | The recommended automated route |
 
-Configure with environment variables (or edit the constants at the top of `src/main/license.ts`):
+**Setting up Polar is a one-file change.** See **[SETUP.md](SETUP.md)** for the full
+step-by-step walkthrough. The short version: create a Polar product and a *License Keys*
+benefit, then paste three values into the **⚙️ CONFIGURE ME** block at the top of
+`src/main/license.ts`:
 
-```bash
-SUBLOCAL_LICENSE_PROVIDER=lemonsqueezy
-SUBLOCAL_CHECKOUT_URL=https://your-store.lemonsqueezy.com/checkout/buy/YOUR-PRODUCT-ID
-SUBLOCAL_LEMONSQUEEZY_API=https://api.lemonsqueezy.com
+```ts
+const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || ''  // Settings → Identifiers
+const POLAR_BENEFIT_ID      = process.env.SUBLOCAL_POLAR_BENEFIT_ID      || ''  // Catalog → Benefits
+const CHECKOUT_URL          = process.env.SUBLOCAL_CHECKOUT_URL          || ''  // Product → Share
+const PRICE_LABEL           = process.env.SUBLOCAL_PRICE_LABEL           || '$49'
 ```
+
+Until those IDs are set, the app runs in offline-key mode (the Buy button is hidden), so
+you can ship before your store is ready.
 
 ### Issuing offline keys
 

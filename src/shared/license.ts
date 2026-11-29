@@ -2,7 +2,7 @@
 
 export type LicenseStatus = 'trial' | 'licensed' | 'trial-exhausted' | 'expired' | 'invalid'
 
-export type LicenseProvider = 'offline' | 'lemonsqueezy' | 'none'
+export type LicenseProvider = 'offline' | 'polar' | 'none'
 
 export interface LicensePayload {
   v: number
@@ -41,7 +41,10 @@ export interface ActivateResult {
 
 export interface LicenseConfig {
   provider: LicenseProvider
+  /** True when the provider has been fully configured (org + benefit ids present). */
+  providerConfigured: boolean
   checkoutUrl: string
+  priceLabel: string
   offlineKeysSupported: boolean
 }
 

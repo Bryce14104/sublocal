@@ -1,5 +1,6 @@
 import { app, safeStorage } from 'electron'
 import { createPublicKey, verify as cryptoVerify, randomUUID } from 'node:crypto'
+import { hostname } from 'node:os'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
@@ -17,30 +18,58 @@ import {
  * Licence manager.
  *
  * Two backends behind one interface:
- *   - 'offline'      Ed25519-signed keys verified with the public key embedded below.
- *                    No server, works forever offline. Sign keys with scripts/make-license.mjs.
- *   - 'lemonsqueezy' activate/validate/deactivate against the Lemon Squeezy licence API.
- *                    Gives device activation limits, revocation and subscription expiry.
+ *
+ *   'offline'  Ed25519-signed keys verified locally with the public key embedded below.
+ *              No server, works forever offline. Issue keys with scripts/make-license.mjs.
+ *              Works with ANY payment provider (Stripe, manual invoices, ...).
+ *
+ *   'polar'    Activate/validate/deactivate against Polar's public customer-portal licence
+ *              API. Polar is the merchant of record (handles global tax), generates and
+ *              emails keys, enforces the device activation limit, and revokes access on
+ *              refunds. No server of our own required.
  *
  * Design rules:
- *   - Never brick a paying customer. A validation failure caused by being offline must
- *     keep the app working (we only downgrade on an explicit "not valid" answer).
+ *   - Never brick a paying customer. Being offline must never lock the app; only an
+ *     explicit "not valid" answer from the provider downgrades.
  *   - The licence key is stored encrypted via safeStorage (OS keychain) where available.
  */
 
-// Public key for offline licence verification. The matching private key lives at
+// ---------------------------------------------------------------------------
+// Offline key verification keypair. The matching private key lives at
 // ~/.sublocal-license/private.pem and must never be committed or shipped.
+// ---------------------------------------------------------------------------
 const PUBLIC_KEY_B64 = 'MCowBQYDK2VwAyEAgeLAgnviCLRXLaIey4Np5lnU29OjOFvI5VSrx38iJyM='
 
-// ---- provider configuration (edit these once your store exists) ----
-const CONFIGURED_PROVIDER: LicenseProvider =
-  process.env.SUBLOCAL_LICENSE_PROVIDER === 'lemonsqueezy' ? 'lemonsqueezy' : 'offline'
-const LEMON_API = process.env.SUBLOCAL_LEMONSQUEEZY_API || 'https://api.lemonsqueezy.com'
-const CHECKOUT_URL =
-  process.env.SUBLOCAL_CHECKOUT_URL || 'https://sublocal.lemonsqueezy.com/checkout/buy/REPLACE-WITH-YOUR-PRODUCT-ID'
+// ---------------------------------------------------------------------------
+// ⚙️  CONFIGURE ME  —  paste your Polar details here after creating your store.
+//     Everything below is public information (it is sent by the app to Polar),
+//     so it is safe to ship inside the build.
+// ---------------------------------------------------------------------------
+/** Polar → Settings → Identifiers → Organization ID */
+const POLAR_ORGANIZATION_ID = process.env.SUBLOCAL_POLAR_ORGANIZATION_ID || ''
+/** Polar → Catalog → Benefits → your License Keys benefit → ID */
+const POLAR_BENEFIT_ID = process.env.SUBLOCAL_POLAR_BENEFIT_ID || ''
+/** Your Polar checkout link (Product → Share → Copy checkout link) */
+const CHECKOUT_URL = process.env.SUBLOCAL_CHECKOUT_URL || ''
+/** Shown on the Buy button. Set the same price in your Polar product. */
+const PRICE_LABEL = process.env.SUBLOCAL_PRICE_LABEL || '$49'
 
-/** How long an unvalidated Lemon Squeezy licence keeps working offline. */
-const OFFLINE_GRACE_DAYS = 30
+/** Polar API host. Use https://sandbox-api.polar.sh while testing. */
+const POLAR_API = process.env.SUBLOCAL_POLAR_API || 'https://api.polar.sh'
+const POLAR_VERSION = process.env.SUBLOCAL_POLAR_VERSION || '2026-10'
+
+/**
+ * The licence generation this build belongs to. Bump it when you ship a *paid* major
+ * release: existing licences stop validating and customers need an upgrade key.
+ * Deliberately independent of the app version so 0.x/1.x releases can all be "v1".
+ */
+const LICENSE_MAJOR = Number(process.env.SUBLOCAL_LICENSE_MAJOR || 1)
+
+/** Re-check a provider licence at most this often (opportunistic, needs internet). */
+const REVALIDATE_AFTER_DAYS = 3
+
+const POLAR_CONFIGURED = Boolean(POLAR_ORGANIZATION_ID && POLAR_BENEFIT_ID)
+const CONFIGURED_PROVIDER: LicenseProvider = POLAR_CONFIGURED ? 'polar' : 'offline'
 
 interface StoredLicense {
   key: string // encrypted (base64) when safeStorage is available
@@ -53,6 +82,8 @@ interface StoredLicense {
   email?: string
   expiresAt?: number | null
   major?: number | null
+  /** Set when the provider explicitly said the key is no longer valid. */
+  invalid?: boolean
 }
 
 interface Store {
@@ -111,15 +142,9 @@ function decryptKey(stored: StoredLicense): string | null {
   }
 }
 
-function appMajor(): number {
-  const override = process.env.SUBLOCAL_APP_MAJOR
-  if (override) return Number(override) || 0
-  try {
-    return Number(app.getVersion().split('.')[0]) || 0
-  } catch {
-    return 0
-  }
-}
+// ---------------------------------------------------------------------------
+// Offline signed keys
+// ---------------------------------------------------------------------------
 
 /** Verify an offline signed key. Returns the payload on success. */
 export function verifyOfflineKey(key: string): { ok: boolean; payload?: LicensePayload; error?: string } {
@@ -150,46 +175,91 @@ export function verifyOfflineKey(key: string): { ok: boolean; payload?: LicenseP
   }
   if (payload.v !== 1) return { ok: false, error: 'Unsupported licence version.' }
   if (payload.exp && payload.exp * 1000 < Date.now()) return { ok: false, error: 'This licence has expired.' }
-  if (payload.maj != null && appMajor() > payload.maj) {
-    return { ok: false, error: `This licence covers version ${payload.maj}.x — an upgrade is needed for this release.` }
+  if (payload.maj != null && LICENSE_MAJOR > payload.maj) {
+    return {
+      ok: false,
+      error: `This licence covers v${payload.maj}.x — an upgrade is needed for this release.`
+    }
   }
   return { ok: true, payload }
 }
 
-// ---------------- Lemon Squeezy ----------------
+// ---------------------------------------------------------------------------
+// Polar (public customer-portal licence API — no access token, safe to ship)
+// ---------------------------------------------------------------------------
 
-interface LemonActivateResponse {
-  activated?: boolean
-  error?: string
-  license_key?: { status?: string; expires_at?: string | null; key?: string }
-  instance?: { id?: string; name?: string }
-  meta?: { customer_name?: string; customer_email?: string }
+interface PolarResponse {
+  status: number
+  data: any
+  raw?: string
+  networkError?: boolean
 }
 
-async function lemonPost(path: string, body: Record<string, unknown>): Promise<any> {
+async function polarRequest(
+  path: string,
+  body: Record<string, unknown>,
+  withVersion: boolean
+): Promise<PolarResponse> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 15000)
   try {
-    const res = await fetch(`${LEMON_API}${path}`, {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'Content-Type': 'application/json'
+    }
+    if (withVersion && POLAR_VERSION) headers['Polar-Version'] = POLAR_VERSION
+    const res = await fetch(`${POLAR_API}${path}`, {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(body as Record<string, string>).toString(),
+      headers,
+      body: JSON.stringify(body),
       signal: controller.signal
     })
-    return (await res.json()) as LemonActivateResponse
+    const text = await res.text()
+    let data: unknown = null
+    try {
+      data = text ? JSON.parse(text) : null
+    } catch {
+      data = null
+    }
+    return { status: res.status, data, raw: text }
+  } catch {
+    return { status: 0, data: null, networkError: true }
   } finally {
     clearTimeout(timer)
   }
 }
 
-function lemonExpiry(data: LemonActivateResponse): number | null {
-  const raw = data.license_key?.expires_at
-  if (!raw) return null
-  const t = Date.parse(raw)
-  return Number.isNaN(t) ? null : t
+/**
+ * POST to Polar. If the pinned API version is rejected we retry once without the header
+ * so an API-version change on Polar's side can never break activation outright.
+ */
+async function polarPost(path: string, body: Record<string, unknown>): Promise<PolarResponse> {
+  const first = await polarRequest(path, body, true)
+  if (first.status === 400 && POLAR_VERSION && /version/i.test(first.raw ?? '')) {
+    return polarRequest(path, body, false)
+  }
+  return first
 }
 
-// ---------------- state ----------------
+function deviceLabel(): string {
+  try {
+    return `${hostname()}`.slice(0, 60) || 'SubLocal device'
+  } catch {
+    return 'SubLocal device'
+  }
+}
+
+function polarConditions(): Record<string, unknown> {
+  return { major_version: LICENSE_MAJOR }
+}
+
+function polarErrorMessage(data: any, fallback: string): string {
+  return typeof data?.detail === 'string' ? data.detail : typeof data?.error === 'string' ? data.error : fallback
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
 
 function computeState(store: Store, opts: { stale?: boolean; message?: string } = {}): LicenseState {
   const trialLeft = Math.max(0, TRIAL_MINUTES - store.trialMinutesUsed)
@@ -212,13 +282,20 @@ function computeState(store: Store, opts: { stale?: boolean; message?: string } 
   if (lic) {
     const key = decryptKey(lic)
     const expired = lic.expiresAt != null && lic.expiresAt < Date.now()
-    const status: LicenseStatus = expired ? 'expired' : 'licensed'
+    const invalid = lic.invalid === true
+    const status: LicenseStatus = invalid ? 'invalid' : expired ? 'expired' : 'licensed'
+    const ok = !expired && !invalid
     return {
       ...base,
       key: key ? maskKey(key) : null,
       status,
-      licensed: !expired,
-      canTranscribe: !expired
+      licensed: ok,
+      canTranscribe: ok,
+      message:
+        opts.message ??
+        (invalid
+          ? 'This licence is no longer active (it may have been refunded or revoked).'
+          : undefined)
     }
   }
 
@@ -229,6 +306,7 @@ function computeState(store: Store, opts: { stale?: boolean; message?: string } 
 function maskKey(key: string): string {
   const parts = key.split('.')
   if (parts.length === 3) return `${parts[0]}.••••••••.${parts[2].slice(0, 4)}…`
+  if (key.length > 8) return `${key.slice(0, 4)}…${key.slice(-4)}`
   return '••••••••'
 }
 
@@ -244,7 +322,9 @@ export async function canTranscribe(): Promise<{ allowed: boolean; state: Licens
 export function getConfig(): LicenseConfig {
   return {
     provider: CONFIGURED_PROVIDER,
+    providerConfigured: POLAR_CONFIGURED,
     checkoutUrl: CHECKOUT_URL,
+    priceLabel: PRICE_LABEL,
     offlineKeysSupported: true
   }
 }
@@ -265,7 +345,7 @@ export async function activate(rawKey: string): Promise<ActivateResult> {
 
   const store = await load()
 
-  // Offline signed keys always verify locally, regardless of provider.
+  // 1. Offline signed keys always verify locally, whatever the provider.
   const offline = verifyOfflineKey(key)
   if (offline.ok && offline.payload) {
     const p = offline.payload
@@ -283,24 +363,52 @@ export async function activate(rawKey: string): Promise<ActivateResult> {
     return { ok: true, state: computeState(store) }
   }
 
-  // Provider-backed key (e.g. Lemon Squeezy).
-  if (CONFIGURED_PROVIDER === 'lemonsqueezy') {
-    try {
-      const data = await lemonPost('/v1/licenses/activate', {
-        license_key: key,
-        instance_name: `SubLocal (${store.installId.slice(0, 8)})`
+  // 2. Provider (Polar) key.
+  if (POLAR_CONFIGURED) {
+    const activated = await polarPost('/v1/customer-portal/license-keys/activate', {
+      key,
+      organization_id: POLAR_ORGANIZATION_ID,
+      label: deviceLabel(),
+      conditions: polarConditions()
+    })
+
+    if (activated.networkError) {
+      return {
+        ok: false,
+        state: computeState(store),
+        error: 'Could not reach the licence server. Check your connection and try again.'
+      }
+    }
+
+    if (activated.status === 200 || activated.status === 201) {
+      store.license = {
+        ...encryptKey(key),
+        provider: 'polar',
+        instanceId: activated.data?.id,
+        activatedAt: Date.now(),
+        lastValidatedAt: Date.now(),
+        major: LICENSE_MAJOR
+      }
+      await save()
+      return { ok: true, state: computeState(store) }
+    }
+
+    // 403 usually means the benefit has no activation limit configured. Fall back to a
+    // plain validation so the app still works without device counting.
+    if (activated.status === 403) {
+      const validated = await polarPost('/v1/customer-portal/license-keys/validate', {
+        key,
+        organization_id: POLAR_ORGANIZATION_ID,
+        benefit_id: POLAR_BENEFIT_ID,
+        conditions: polarConditions()
       })
-      if (data.activated || data.license_key?.status === 'active') {
+      if (validated.status === 200) {
         store.license = {
           ...encryptKey(key),
-          provider: 'lemonsqueezy',
-          instanceId: data.instance?.id,
+          provider: 'polar',
           activatedAt: Date.now(),
           lastValidatedAt: Date.now(),
-          name: data.meta?.customer_name,
-          email: data.meta?.customer_email,
-          expiresAt: lemonExpiry(data),
-          major: null
+          major: LICENSE_MAJOR
         }
         await save()
         return { ok: true, state: computeState(store) }
@@ -308,14 +416,17 @@ export async function activate(rawKey: string): Promise<ActivateResult> {
       return {
         ok: false,
         state: computeState(store),
-        error: data.error || 'Activation was refused. Check the key or your activation limit.'
+        error: polarErrorMessage(validated.data, 'This licence key is not valid.')
       }
-    } catch {
-      return {
-        ok: false,
-        state: computeState(store),
-        error: 'Could not reach the licence server. Check your connection and try again.'
-      }
+    }
+
+    return {
+      ok: false,
+      state: computeState(store),
+      error: polarErrorMessage(
+        activated.data,
+        activated.status === 404 ? 'This licence key is not valid.' : 'Activation was refused.'
+      )
     }
   }
 
@@ -325,14 +436,14 @@ export async function activate(rawKey: string): Promise<ActivateResult> {
 export async function deactivate(): Promise<LicenseState> {
   const store = await load()
   const lic = store.license
-  if (lic?.provider === 'lemonsqueezy' && lic.instanceId) {
+  if (lic?.provider === 'polar' && lic.instanceId) {
     const key = decryptKey(lic)
     if (key) {
-      try {
-        await lemonPost('/v1/licenses/deactivate', { license_key: key, instance_id: lic.instanceId })
-      } catch {
-        /* deactivate locally regardless */
-      }
+      await polarPost('/v1/customer-portal/license-keys/deactivate', {
+        key,
+        organization_id: POLAR_ORGANIZATION_ID,
+        activation_id: lic.instanceId
+      })
     }
   }
   store.license = undefined
@@ -341,13 +452,14 @@ export async function deactivate(): Promise<LicenseState> {
 }
 
 /**
- * Re-check a provider licence. Network failures keep the current status (grace period);
- * only an explicit invalid/expired answer downgrades.
+ * Re-check a Polar licence. Network failures keep the current status — only an explicit
+ * 404 from Polar downgrades. One-time licences are perpetual, so we never lock someone
+ * out just for being offline.
  */
 export async function refresh(): Promise<LicenseState> {
   const store = await load()
   const lic = store.license
-  if (!lic || lic.provider !== 'lemonsqueezy') return computeState(store)
+  if (!lic || lic.provider !== 'polar' || !POLAR_CONFIGURED) return computeState(store)
 
   const key = decryptKey(lic)
   if (!key) {
@@ -357,25 +469,29 @@ export async function refresh(): Promise<LicenseState> {
   }
 
   const ageDays = (Date.now() - lic.lastValidatedAt) / 86400000
-  if (ageDays < OFFLINE_GRACE_DAYS / 2) return computeState(store)
+  if (ageDays < REVALIDATE_AFTER_DAYS) return computeState(store)
 
-  try {
-    const data = await lemonPost('/v1/licenses/validate', {
-      license_key: key,
-      instance_id: lic.instanceId
-    })
-    if (data.license_key?.status === 'active') {
-      lic.lastValidatedAt = Date.now()
-      lic.expiresAt = lemonExpiry(data)
-      await save()
-      return computeState(store)
-    }
-    if (data.error || data.license_key?.status === 'expired' || data.license_key?.status === 'disabled') {
-      return computeState(store, { message: data.error || 'This licence is no longer active.' })
-    }
+  const res = await polarPost('/v1/customer-portal/license-keys/validate', {
+    key,
+    organization_id: POLAR_ORGANIZATION_ID,
+    benefit_id: POLAR_BENEFIT_ID,
+    activation_id: lic.instanceId,
+    conditions: polarConditions()
+  })
+
+  if (res.status === 200) {
+    lic.lastValidatedAt = Date.now()
+    lic.invalid = false
+    await save()
     return computeState(store)
-  } catch {
-    // Offline — keep working, but flag it.
-    return computeState(store, { stale: true, message: 'Offline — licence will be re-checked when you reconnect.' })
   }
+
+  if (res.status === 404) {
+    lic.invalid = true
+    await save()
+    return computeState(store)
+  }
+
+  // Network problem or server error — keep working, flag it.
+  return computeState(store, { stale: true, message: 'Offline — your licence will be re-checked when you reconnect.' })
 }

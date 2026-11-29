@@ -37,7 +37,10 @@ export default function LicenseModal({
     else setKey('')
   }
 
-  const price = 'A$49'
+  const price = config?.priceLabel ?? '$49'
+  const canBuy = Boolean(config?.checkoutUrl)
+  const providerName =
+    current.provider === 'polar' ? 'Polar' : current.provider === 'offline' ? 'Offline key' : '—'
   const trialPct =
     current.trialMinutesLimit > 0
       ? Math.min(100, (current.trialMinutesUsed / current.trialMinutesLimit) * 100)
@@ -54,7 +57,7 @@ export default function LicenseModal({
           <button className="btn-ghost" onClick={onClose}>
             Close
           </button>
-          {!current.licensed && (
+          {!current.licensed && canBuy && (
             <button className="btn-primary" onClick={onBuy}>
               Buy for {price}
             </button>
@@ -78,7 +81,7 @@ export default function LicenseModal({
             )}
             <div>
               <span className="dim">Source</span>
-              <strong>{current.provider === 'offline' ? 'Offline key' : 'Lemon Squeezy'}</strong>
+              <strong>{providerName}</strong>
             </div>
             {current.expiresAt && (
               <div>
@@ -133,10 +136,17 @@ export default function LicenseModal({
             <button className="btn-primary" onClick={submit} disabled={busy || !key.trim()}>
               {busy ? 'Activating…' : 'Activate'}
             </button>
-            <button className="btn-ghost" onClick={onBuy}>
-              Don&apos;t have a key? Buy for {price}
-            </button>
+            {canBuy && (
+              <button className="btn-ghost" onClick={onBuy}>
+                Don&apos;t have a key? Buy for {price}
+              </button>
+            )}
           </div>
+          {!canBuy && (
+            <div className="license-note">
+              Checkout isn&apos;t configured in this build yet. If you have a key, enter it above.
+            </div>
+          )}
           <p className="license-fineprint dim">
             Activation works offline and never sends your audio anywhere. A purchased key can be used on up
             to 3 devices.
