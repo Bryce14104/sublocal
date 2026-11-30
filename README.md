@@ -13,7 +13,6 @@ Drop in a video or audio file and get a timestamped transcript and subtitles —
   |---|---|---|
   | Fastest | Tiny (English / Multilingual) | ~40 MB |
   | Balanced | Base (English / Multilingual) | ~77 MB |
-  | Accurate | Small (English / Multilingual) | ~260 MB |
   | Studio | Large-v3 Turbo (Multilingual, word timestamps) | ~1 GB |
 - **90+ languages** with auto-detect, plus **Translate to English** for foreign audio.
 - **Custom vocabulary — enforced, not just hinted** — every term is spelled exactly as you type it in the final transcript (so *github* → *GitHub*). Near-misses are matched automatically (*kubernets* → *Kubernetes*, *postgres* → *PostgreSQL*, *sub local* → *SubLocal*), and `heard => Correct` rules force an exact replacement. You can also re-apply vocabulary to a transcript you already have.

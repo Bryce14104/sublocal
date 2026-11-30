@@ -129,8 +129,13 @@ export default function App(): React.JSX.Element {
       .then((list) => {
         // Only auto-pick a cached model if the user hasn't already chosen one while
         // the model list was loading.
-        if (modelRef.current !== initialModel) return
-        if (list.length && !list.some((m) => m.key === model && m.cached)) {
+        if (modelRef.current !== initialModel || !list.length) return
+        if (!list.some((m) => m.key === model)) {
+          // The saved model no longer exists (e.g. a tier was removed) — fall back to
+          // a cached model, else the default.
+          const next = list.find((m) => m.cached) ?? list.find((m) => m.key === 'base.en') ?? list[0]
+          if (next) setModel(next.key)
+        } else if (!list.some((m) => m.key === model && m.cached)) {
           const firstCached = list.find((m) => m.cached)
           if (firstCached) setModel(firstCached.key)
         }

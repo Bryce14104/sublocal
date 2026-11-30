@@ -48,15 +48,10 @@ export const MODEL_DEFS: ModelDef[] = [
     timestamped: false,
     note: 'Recommended default'
   },
-  {
-    key: 'small.en',
-    id: 'Xenova/whisper-small.en',
-    label: 'Small — English',
-    tier: 'Accurate',
-    sizeMB: 260,
-    multilingual: false,
-    timestamped: false
-  },
+  // NOTE: the 260 MB "small" tier (Xenova/whisper-small[.en]) was intentionally removed.
+  // onnxruntime aborts (SIGTRAP inside BFCArena::Extend, during a Softmax allocation)
+  // while running that model on some Macs, which crashed the whole app. Tiny, Base and
+  // the Large-v3 Turbo model are unaffected.
   {
     key: 'tiny',
     id: 'Xenova/whisper-tiny',
@@ -76,15 +71,6 @@ export const MODEL_DEFS: ModelDef[] = [
     multilingual: true,
     timestamped: false,
     note: '90+ languages'
-  },
-  {
-    key: 'small',
-    id: 'Xenova/whisper-small',
-    label: 'Small — Multilingual',
-    tier: 'Accurate',
-    sizeMB: 260,
-    multilingual: true,
-    timestamped: false
   },
   {
     key: 'turbo',
