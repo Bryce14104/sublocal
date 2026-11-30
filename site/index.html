@@ -8,13 +8,26 @@
       name="description"
       content="SubLocal turns any video or audio file into an accurate transcript and clean subtitles using AI that runs entirely on your computer. No uploads, no account, no per-minute fees."
     />
+    <link rel="canonical" href="https://sublocal.netlify.app/" />
+    <meta property="og:site_name" content="SubLocal" />
+    <meta property="og:url" content="https://sublocal.netlify.app/" />
     <meta property="og:title" content="SubLocal — Local transcription &amp; subtitles" />
     <meta
       property="og:description"
-      content="Accurate transcripts and subtitles, generated entirely on your own machine. Pay once, own it forever."
+      content="Accurate transcripts and subtitles, generated entirely on your own machine. No uploads. Pay once, own it forever."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="screenshot.png" />
+    <meta property="og:image" content="https://sublocal.netlify.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SubLocal transcribing a video into subtitles on a Mac" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SubLocal — Local transcription &amp; subtitles" />
+    <meta
+      name="twitter:description"
+      content="Accurate transcripts and subtitles, generated entirely on your own machine. No uploads. Pay once, own it forever."
+    />
+    <meta name="twitter:image" content="https://sublocal.netlify.app/og.png" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◒</text></svg>" />
 
     <style>
@@ -267,6 +280,24 @@
       footer a { color: var(--dim); text-decoration: none; }
       footer a:hover { color: var(--text); }
 
+      /* Optional install video (only shown once CONFIG.installVideo is set). */
+      .install-video {
+        max-width: 760px;
+        margin: 4px auto 32px;
+        aspect-ratio: 16 / 9;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--panel);
+      }
+      .install-video video,
+      .install-video iframe {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border: 0;
+      }
+
       @media (max-width: 640px) {
         section { padding: 68px 0; }
         header.hero { padding-top: 56px; }
@@ -329,6 +360,8 @@
             see exactly how it was made.
           </p>
         </div>
+
+        <div class="install-video" data-install-video hidden></div>
 
         <div class="grid-3">
           <div class="card">
@@ -548,7 +581,11 @@
         // Leave as '#' to hide the Download button until you have builds hosted.
         downloadUrl: 'https://github.com/Bryce14104/sublocal/releases/latest',
         // The address customers should write to
-        supportEmail: 'brycehill14104@icloud.com'
+        supportEmail: 'brycehill14104@icloud.com',
+        // Optional short "how to install" video: a YouTube/Vimeo *embed* URL, or a local
+        // file such as 'install-macos.mp4'. Leave '' to hide the video block entirely.
+        installVideo: '',
+        installPoster: 'og.png'
       }
       // ------------------------------------------------------------------
 
@@ -581,6 +618,20 @@
       } else {
         // The unsigned-build warning only matters once there is something to download.
         document.querySelectorAll('[data-install-note]').forEach((el) => el.removeAttribute('hidden'))
+      }
+
+      // Optional "how to install" video — an embed URL (YouTube/Vimeo) or a local file.
+      const videoSlot = document.querySelector('[data-install-video]')
+      if (videoSlot) {
+        if (CONFIG.installVideo) {
+          const url = CONFIG.installVideo
+          videoSlot.innerHTML = /\.(mp4|webm|mov)$/i.test(url)
+            ? `<video controls playsinline preload="metadata" poster="${CONFIG.installPoster || ''}"><source src="${url}"></video>`
+            : `<iframe src="${url}" title="How to install SubLocal" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`
+          videoSlot.hidden = false
+        } else {
+          videoSlot.remove()
+        }
       }
 
       document.getElementById('year').textContent = new Date().getFullYear()
