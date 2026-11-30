@@ -282,18 +282,22 @@
 
       /* Optional install video (only shown once CONFIG.installVideo is set). */
       .install-video {
-        max-width: 760px;
+        max-width: 820px;
         margin: 4px auto 32px;
-        aspect-ratio: 16 / 9;
         border: 1px solid var(--border);
         border-radius: 14px;
         overflow: hidden;
         background: var(--panel);
       }
-      .install-video video,
+      .install-video video {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 0;
+      }
       .install-video iframe {
         width: 100%;
-        height: 100%;
+        aspect-ratio: 16 / 9;
         display: block;
         border: 0;
       }
@@ -584,8 +588,8 @@
         supportEmail: 'brycehill14104@icloud.com',
         // Optional short "how to install" video: a YouTube/Vimeo *embed* URL, or a local
         // file such as 'install-macos.mp4'. Leave '' to hide the video block entirely.
-        installVideo: '',
-        installPoster: 'og.png'
+        installVideo: 'install-macos.mp4',
+        installPoster: 'install-poster.jpg'
       }
       // ------------------------------------------------------------------
 
