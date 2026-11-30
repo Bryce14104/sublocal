@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
@@ -91,9 +90,12 @@ export function getModelDef(key: string): ModelDef {
 }
 
 export function cacheDir(): string {
-  // SUBLOCAL_MODELS_DIR makes the cache location overridable (portable installs, tests).
+  // SUBLOCAL_MODELS_DIR makes the cache location overridable: portable installs, tests,
+  // and the transcription worker, which runs without the main-process `app`.
   const override = process.env.SUBLOCAL_MODELS_DIR
   if (override) return override
+  // Loaded lazily so this module can also be required inside a utility process.
+  const { app } = require('electron') as typeof import('electron')
   return join(app.getPath('userData'), 'models')
 }
 

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
-import { transcribeFile } from './transcriber'
+import { transcribeIsolated } from './isolated'
 import { canTranscribe, recordUsage } from './license'
 import { exportContent } from '@shared/format'
 import type { BatchRequest, BatchItemProgress } from '@shared/types'
@@ -47,7 +47,7 @@ export async function runBatch(
     try {
       onProgress({ ...base, status: 'transcribing', progress: 0, message: 'Transcribing…' })
 
-      const result = await transcribeFile(
+      const result = await transcribeIsolated(
         path,
         {
           model: req.model,

@@ -2,7 +2,8 @@ import { app, BrowserWindow, ipcMain, dialog, protocol, net, shell } from 'elect
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFile } from 'node:fs/promises'
-import { transcribeFile, resetTranscriberCache } from './transcriber'
+import { transcribeIsolated, stopTranscriptionWorker } from './isolated'
+import { resetTranscriberCache } from './transcriber'
 import { burnInSubtitles } from './ffmpeg'
 import { listModels, downloadModel, deleteModel, getModelDef } from './models'
 import { runBatch, cancelBatch } from './batch'
@@ -179,13 +180,16 @@ function registerIpc(): void {
     } catch (err) {
       send({ progress: 0, message: 'Failed', error: (err as Error).message ?? String(err) })
     }
-    // Force a fresh load next time — the on-disk files just changed.
+    // Force a fresh load next time — the on-disk files just changed. Both the worker
+    // (isolated path) and the in-process cache (fallback path) must be dropped.
+    stopTranscriptionWorker()
     resetTranscriberCache()
     return listModels()
   })
 
   ipcMain.handle('models:delete', async (_e, key: string) => {
     await deleteModel(key)
+    stopTranscriptionWorker()
     resetTranscriberCache()
     return listModels()
   })
@@ -197,7 +201,7 @@ function registerIpc(): void {
     const send = (p: TranscribeProgress): void => {
       if (!event.sender.isDestroyed()) event.sender.send('transcribe:progress', p)
     }
-    const result = await transcribeFile(options.path, options, send)
+    const result = await transcribeIsolated(options.path, options, send)
     // Bookkeeping must never turn a successful transcription into a failure.
     try {
       await recordUsage(result.duration / 60)
@@ -300,6 +304,10 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+app.on('before-quit', () => {
+  stopTranscriptionWorker()
 })
 
 app.on('window-all-closed', () => {

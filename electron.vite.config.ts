@@ -12,7 +12,11 @@ export default defineConfig({
     },
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/main/index.ts') }
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // Runs the model in its own process so a native crash can't take down the app.
+          'transcribe-worker': resolve(__dirname, 'src/main/transcribe-worker.ts')
+        }
       }
     }
   },
