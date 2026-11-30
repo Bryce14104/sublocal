@@ -29,6 +29,10 @@
     />
     <meta name="twitter:image" content="https://sublocal.netlify.app/og.jpg" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◒</text></svg>" />
+    <!-- Open at the top of the page, never at a remembered scroll position. -->
+    <script>
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
+    </script>
 
     <style>
       :root {
@@ -292,6 +296,7 @@
       .install-video video {
         width: 100%;
         height: auto;
+        aspect-ratio: 1600 / 1040; /* reserve space so the page doesn't jump while it loads */
         display: block;
         border: 0;
       }
@@ -309,13 +314,36 @@
         display: block;
         margin: 12px 0 6px;
       }
-      .steps {
-        margin-top: 10px;
-        font-size: 13.5px;
-        color: var(--dim);
-        line-height: 1.55;
+      /* A clean numbered list for the install cards (distinct from the page's .steps grid). */
+      .install-steps {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
       }
-      .steps strong { color: var(--text); }
+      .install-steps li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        color: var(--dim);
+      }
+      .install-steps .num {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #5b6cff;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .install-steps strong { color: var(--text); font-weight: 650; }
 
       @media (max-width: 640px) {
         section { padding: 68px 0; }
@@ -414,7 +442,10 @@
               <circle cx="330" cy="136" r="10" fill="#5b6cff" />
               <text x="330" y="140" fill="#ffffff" font-family="Arial" font-size="11" font-weight="700" text-anchor="middle">2</text>
             </svg>
-            <p class="steps"><strong>1.</strong> Click <strong>More info</strong><br /><strong>2.</strong> Click <strong>Run anyway</strong></p>
+            <ol class="install-steps">
+              <li><span class="num">1</span><span>Click <strong>More info</strong></span></li>
+              <li><span class="num">2</span><span>Click <strong>Run anyway</strong></span></li>
+            </ol>
           </div>
 
           <div class="card">
@@ -438,7 +469,7 @@
               <circle cx="330" cy="94" r="10" fill="#5b6cff" />
               <text x="330" y="98" fill="#ffffff" font-family="Arial" font-size="11" font-weight="700" text-anchor="middle">2</text>
             </svg>
-            <p class="steps">On Debian / Ubuntu instead:</p>
+            <p style="margin-top: 14px">On Debian / Ubuntu instead:</p>
             <pre class="cmd">sudo dpkg -i sublocal_*_amd64.deb</pre>
           </div>
         </div>
@@ -682,6 +713,9 @@
           videoSlot.remove()
         }
       }
+
+      // Start at the top unless the visitor followed an in-page anchor.
+      if (!location.hash) window.scrollTo(0, 0)
 
       document.getElementById('year').textContent = new Date().getFullYear()
     </script>
