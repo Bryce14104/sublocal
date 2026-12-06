@@ -107,8 +107,11 @@ export function buildAss(
   const outline = style.boxed
     ? Math.max(4, Math.round(fontSize * 0.32))
     : Math.max(1, Math.round((style.outlinePx / 1080) * h * 2.2))
+  // colorToAss accepts both '#RRGGBB' and 'rgba(...)', so a text/box opacity flows through.
+  const textColour = colorToAss(style.textColor)
   const outlineColour = style.boxed ? colorToAss(style.boxColor) : '&H00101010'
   const backColour = style.boxed ? colorToAss(style.boxColor) : '&H00000000'
+  const marginH = Math.max(10, Math.round(w * 0.04))
   const bold = style.bold ? -1 : 0
 
   const header = `[Script Info]
@@ -122,7 +125,7 @@ PlayResY: ${h}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,${fontName},${fontSize},${hexToAss(style.textColor)},${hexToAss(style.textColor)},${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${borderStyle},${outline},0,${alignment},40,40,${marginV},1
+Style: Default,${fontName},${fontSize},${textColour},${textColour},${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${borderStyle},${outline},0,${alignment},${marginH},${marginH},${marginV},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

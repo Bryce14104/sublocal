@@ -419,19 +419,12 @@ button:disabled {
 
 .subtitle-overlay {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 6%;
-  display: flex;
-  justify-content: center;
   pointer-events: none;
 }
 
 .subtitle-overlay-text {
   display: inline-block;
-  max-width: 84%;
   line-height: 1.28;
-  text-align: center;
   white-space: pre-wrap;
 }
 
@@ -1687,4 +1680,133 @@ button:disabled {
   background: rgba(61, 220, 132, 0.14);
   color: #3ddc84;
   border: 1px solid rgba(61, 220, 132, 0.32);
+}
+
+/* ============ Caption style editor ============ */
+
+.cap-layout {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+}
+
+.cap-preview-col {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+.cap-preview {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: radial-gradient(120% 120% at 30% 10%, #2a3350, #0d1017 70%);
+}
+
+.cap-preview-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(139, 123, 255, 0.18), rgba(255, 255, 255, 0.05) 55%, transparent);
+}
+
+.cap-aspects {
+  display: flex;
+  gap: 6px;
+}
+
+.cap-controls {
+  flex: 1;
+  min-width: 0;
+}
+
+.cap-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin: 9px 0;
+}
+
+.cap-row > span {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--dim-2);
+}
+
+.cap-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cap-inline input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.cap-inline input[type='color'] {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cap-inline input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cap-value {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--dim);
+  min-width: 44px;
+  text-align: right;
+  font-style: normal;
+}
+
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  gap: 6px;
+}
+
+.cap-grid button {
+  width: 34px;
+  height: 28px;
+  display: flex;
+  padding: 5px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  cursor: pointer;
+}
+
+.cap-grid button.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cap-grid button i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--dim);
+}
+
+.cap-grid button.on i {
+  background: var(--accent-2);
+}
+
+.cap-hint {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 1.5;
 }

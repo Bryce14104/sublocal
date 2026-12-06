@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type * as React from 'react'
 import type { OpenedMedia, TranscriptSegment } from '@shared/types'
 import { formatClock } from '@shared/format'
-import type { CaptionStyle } from '../captionStyles'
+import { captionBoxCss, rgba, type CaptionStyle } from '../captionStyles'
 
 interface Props {
   media: OpenedMedia | null
@@ -49,6 +49,7 @@ export default function MediaStage({
   const [playing, setPlaying] = useState(false)
   const frameRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<Box>({ w: 0, h: 0, x: 0, y: 0 })
+  const [frameSize, setFrameSize] = useState({ w: 0, h: 0 })
 
   const seek = (seconds: number): void => {
     const el = videoRef.current
@@ -72,6 +73,7 @@ export default function MediaStage({
     const measure = (): void => {
       const cw = frame.clientWidth
       const ch = frame.clientHeight
+      setFrameSize({ w: cw, h: ch })
       const vw = el?.videoWidth ?? 0
       const vh = el?.videoHeight ?? 0
       if (!vw || !vh) {
@@ -140,25 +142,8 @@ export default function MediaStage({
     return active.text
   }
 
-  // Caption geometry, in the same units the burn-in uses (fraction of video height).
-  const fontSize = Math.max(10, box.h * style.sizeFraction)
-  const overlayBottom = box.y + box.h * style.marginFraction
-  const outlineWidth = Math.max(1, (fontSize * style.outlinePx) / 40)
-
-  const overlayStyle: React.CSSProperties = {
-    left: box.x,
-    width: box.w || undefined,
-    bottom: overlayBottom,
-    fontSize: `${fontSize}px`,
-    color: style.textColor,
-    fontWeight: style.bold ? 700 : 600,
-    background: style.boxed ? style.boxColor : 'transparent',
-    padding: style.boxed ? `${fontSize * 0.24}px ${fontSize * 0.5}px` : undefined,
-    borderRadius: style.boxed ? `${fontSize * 0.14}px` : undefined,
-    textShadow: style.boxed
-      ? 'none'
-      : `${outlineWidth}px 0 0 #000, -${outlineWidth}px 0 0 #000, 0 ${outlineWidth}px 0 #000, 0 -${outlineWidth}px 0 #000, ${outlineWidth}px ${outlineWidth}px 0 #000, -${outlineWidth}px -${outlineWidth}px 0 #000`
-  }
+  // Same geometry the style editor and the burn-in use, so all three agree.
+  const overlay = captionBoxCss(style, box, frameSize)
 
   return (
     <section className="stage">
@@ -196,8 +181,8 @@ export default function MediaStage({
         )}
 
         {media && !isAudio && active && (
-          <div className="subtitle-overlay" aria-live="polite">
-            <span className="subtitle-overlay-text" style={overlayStyle}>
+          <div className="subtitle-overlay" aria-live="polite" style={overlay.container}>
+            <span className="subtitle-overlay-text" style={overlay.text}>
               {renderActiveText()}
             </span>
           </div>
@@ -206,7 +191,14 @@ export default function MediaStage({
 
       {media && isAudio && active && (
         <div className="audio-caption">
-          <span style={{ color: style.textColor, background: style.boxColor }}>{renderActiveText()}</span>
+          <span
+            style={{
+              color: rgba(style.textColor, style.textOpacity),
+              background: style.boxed ? rgba(style.boxColor, style.boxOpacity) : 'transparent'
+            }}
+          >
+            {renderActiveText()}
+          </span>
         </div>
       )}
 

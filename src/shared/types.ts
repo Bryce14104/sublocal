@@ -96,12 +96,14 @@ export interface SaveRequest {
 export interface BurnInStyle {
   fontName: string
   sizeFraction: number // font size as a fraction of video height
-  textColor: string // '#RRGGBB'
+  textColor: string // 'rgba(r,g,b,a)' or '#RRGGBB'
   boxed: boolean
   boxColor: string // 'rgba(r,g,b,a)' or '#RRGGBB'
   outlinePx: number
   bold: boolean
   marginFraction: number
+  /** ASS alignment: 7/8/9 top, 4/5/6 middle, 1/2/3 bottom. */
+  alignment?: number
 }
 
 export interface BurnInRequest {

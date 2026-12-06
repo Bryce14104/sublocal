@@ -51,6 +51,7 @@ interface Props {
   onTranslate: (v: boolean) => void
   onOpenVocabulary: () => void
   onStyle: (v: string) => void
+  onCustomise: () => void
   onManageModels: () => void
 }
 
@@ -72,6 +73,7 @@ export default function Toolbar({
   onTranslate,
   onOpenVocabulary,
   onStyle,
+  onCustomise,
   onManageModels
 }: Props): React.JSX.Element {
   const selectedModel = models.find((m) => m.key === model)
@@ -195,8 +197,18 @@ export default function Toolbar({
             <option value="bold">Bold yellow</option>
             <option value="clean">Clean (no box)</option>
             <option value="large">Large</option>
+            <option value="social">Social (safe area)</option>
+            <option value="custom">Custom…</option>
           </select>
         </label>
+        <button
+          className="chip"
+          onClick={onCustomise}
+          disabled={busy}
+          title="Font, size, colour, opacity, position…"
+        >
+          Customise
+        </button>
       </div>
     </header>
   )

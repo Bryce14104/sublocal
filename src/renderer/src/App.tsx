@@ -13,7 +13,7 @@ import type {
 } from '@shared/types'
 import { DEFAULT_EXPORT_OPTIONS, exportContent } from '@shared/format'
 import { applyVocabulary } from '@shared/vocabulary'
-import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from './captionStyles'
+import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE, rgba, type CaptionStyle } from './captionStyles'
 import Toolbar from './components/Toolbar'
 import MediaStage from './components/MediaStage'
 import TranscriptEditor from './components/TranscriptEditor'
@@ -23,6 +23,7 @@ import VocabularyModal from './components/VocabularyModal'
 import ExportModal from './components/ExportModal'
 import BatchModal from './components/BatchModal'
 import LicenseModal from './components/LicenseModal'
+import CaptionStyleModal from './components/CaptionStyleModal'
 
 interface Working {
   kind: 'transcribe' | 'burn'
@@ -73,6 +74,7 @@ export default function App(): React.JSX.Element {
   const [showBatch, setShowBatch] = useState(false)
   const [showFind, setShowFind] = useState(false)
   const [showLicense, setShowLicense] = useState(false)
+  const [showCaptions, setShowCaptions] = useState(false)
   const [license, setLicense] = useState<LicenseState | null>(null)
   const [licenseCfg, setLicenseCfg] = useState<LicenseConfig | null>(null)
   const [batchFiles, setBatchFiles] = useState<OpenedMedia[] | null>(null)
@@ -87,13 +89,28 @@ export default function App(): React.JSX.Element {
   const modelRef = useRef(model)
   const flashTimer = useRef<number | null>(null)
   const busy = working !== null
-  const captionStyle = CAPTION_STYLES[styleKey] ?? DEFAULT_CAPTION_STYLE
+  const [captionStyle, setCaptionStyle] = useState<CaptionStyle>(
+    () => loadSetting<CaptionStyle | null>('captionStyle', null) ?? (CAPTION_STYLES[styleKey] ?? DEFAULT_CAPTION_STYLE)
+  )
   const isAudio = media ? /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i.test(media.name) : false
 
   const flash = useCallback((text: string) => {
     setNotice(text)
     if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
     flashTimer.current = window.setTimeout(() => setNotice((n) => (n === text ? null : n)), 5000)
+  }, [])
+
+  /** Pick one of the built-in caption presets. */
+  const chooseStyle = useCallback((key: string) => {
+    setStyleKey(key)
+    const preset = CAPTION_STYLES[key]
+    if (preset) setCaptionStyle(preset)
+  }, [])
+
+  /** Edit the live caption style (any change makes it "Custom"). */
+  const patchCaptionStyle = useCallback((patch: Partial<CaptionStyle>) => {
+    setCaptionStyle((prev) => ({ ...prev, ...patch }))
+    setStyleKey('custom')
   }, [])
 
   useEffect(() => {
@@ -114,8 +131,9 @@ export default function App(): React.JSX.Element {
     localStorage.setItem(LS + 'translate', JSON.stringify(translate))
     localStorage.setItem(LS + 'vocabulary', JSON.stringify(vocabulary))
     localStorage.setItem(LS + 'styleKey', JSON.stringify(styleKey))
+    localStorage.setItem(LS + 'captionStyle', JSON.stringify(captionStyle))
     localStorage.setItem(LS + 'exportOptions', JSON.stringify(exportOptions))
-  }, [model, language, translate, vocabulary, styleKey, exportOptions])
+  }, [model, language, translate, vocabulary, styleKey, captionStyle, exportOptions])
 
   const refreshModels = useCallback(async () => {
     const list = await window.api.models()
@@ -439,7 +457,7 @@ export default function App(): React.JSX.Element {
 
   const burnIn = useCallback(async () => {
     if (!media) return
-    const style = CAPTION_STYLES[styleKey] ?? DEFAULT_CAPTION_STYLE
+    const style = captionStyle
     setWorking({ kind: 'burn', progress: 0, message: 'Starting render…' })
     try {
       const saved = await window.api.burnIn({
@@ -450,7 +468,17 @@ export default function App(): React.JSX.Element {
         captions: segments.map((s) => ({ start: s.start, end: s.end, lines: [s.text], speaker: s.speaker })),
         includeSpeakers: exportOptions.includeSpeakers,
         defaultName: `${stripExt(media.name)}-subtitled.mp4`,
-        style: { fontName: 'Arial', ...style }
+        style: {
+          fontName: style.fontName,
+          sizeFraction: style.sizeFraction,
+          textColor: rgba(style.textColor, style.textOpacity),
+          boxed: style.boxed,
+          boxColor: rgba(style.boxColor, style.boxOpacity),
+          outlinePx: style.outlinePx,
+          bold: style.bold,
+          marginFraction: style.marginFraction,
+          alignment: style.alignment
+        }
       })
       if (saved) {
         flash(`Video saved: ${saved.split(/[\\/]/).pop()}`)
@@ -461,7 +489,7 @@ export default function App(): React.JSX.Element {
     } finally {
       setWorking(null)
     }
-  }, [media, segments, styleKey, exportOptions, flash])
+  }, [media, segments, captionStyle, exportOptions, flash])
 
   const activateLicense = useCallback(
     async (key: string): Promise<string | null> => {
@@ -541,7 +569,8 @@ export default function App(): React.JSX.Element {
         onLanguage={setLanguage}
         onTranslate={setTranslate}
         onOpenVocabulary={() => setShowVocabulary(true)}
-        onStyle={setStyleKey}
+        onStyle={chooseStyle}
+        onCustomise={() => setShowCaptions(true)}
         onManageModels={() => setShowModels(true)}
       />
 
@@ -655,6 +684,16 @@ export default function App(): React.JSX.Element {
           onOptions={setExportOptions}
           onExport={doExport}
           onClose={() => setShowExport(false)}
+        />
+      )}
+
+      {showCaptions && (
+        <CaptionStyleModal
+          style={captionStyle}
+          styleKey={styleKey}
+          onChange={patchCaptionStyle}
+          onPreset={chooseStyle}
+          onClose={() => setShowCaptions(false)}
         />
       )}
 
