@@ -169,6 +169,8 @@ export default function MediaStage({
               ref={videoRef}
               className={isAudio ? 'video video-audio' : 'video'}
               src={media.url}
+              // Size to the clip's own rectangle (measured below) so the frame hugs it.
+              style={!isAudio && box.h > 0 ? { width: `${box.w}px`, height: `${box.h}px` } : undefined}
               onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
               onLoadedMetadata={(e) => onDurationChange(e.currentTarget.duration)}
               onDurationChange={(e) => onDurationChange(e.currentTarget.duration)}

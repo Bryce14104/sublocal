@@ -326,15 +326,13 @@ button:disabled {
 }
 
 .video {
-  /* Size to the clip's own aspect ratio: a portrait clip shows as a portrait card and
-     a landscape clip fills the width, instead of one fixed frame with black bars. */
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+  /* The element is sized in JS (MediaStage measures the clip rectangle) so it hugs the
+     clip's own aspect ratio — a portrait clip shows as a portrait card, a landscape clip
+     fills the width — instead of one fixed frame with black letterbox bars. */
   display: block;
-  border-radius: 10px;
+  object-fit: contain;
   background: #000;
+  border-radius: 10px;
   box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
 }
 
