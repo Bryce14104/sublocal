@@ -11,7 +11,7 @@ import type {
   TranscribeProgress,
   TranscriptSegment
 } from '@shared/types'
-import { DEFAULT_EXPORT_OPTIONS, exportContent, reflow } from '@shared/format'
+import { DEFAULT_EXPORT_OPTIONS, exportContent } from '@shared/format'
 import { applyVocabulary } from '@shared/vocabulary'
 import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from './captionStyles'
 import Toolbar from './components/Toolbar'
@@ -444,7 +444,10 @@ export default function App(): React.JSX.Element {
     try {
       const saved = await window.api.burnIn({
         videoPath: media.path,
-        captions: reflow(segments, exportOptions),
+        // Mirror the in-app preview exactly: one caption per segment, wrapped to the
+        // video's width by libass (see buildAss), instead of pre-wrapping by a character
+        // count — which ran off the edges on portrait clips.
+        captions: segments.map((s) => ({ start: s.start, end: s.end, lines: [s.text], speaker: s.speaker })),
         includeSpeakers: exportOptions.includeSpeakers,
         defaultName: `${stripExt(media.name)}-subtitled.mp4`,
         style: { fontName: 'Arial', ...style }
