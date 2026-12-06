@@ -326,10 +326,16 @@ button:disabled {
 }
 
 .video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  /* Size to the clip's own aspect ratio: a portrait clip shows as a portrait card and
+     a landscape clip fills the width, instead of one fixed frame with black bars. */
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  display: block;
+  border-radius: 10px;
   background: #000;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
 }
 
 .audio-placeholder {

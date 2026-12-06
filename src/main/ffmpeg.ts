@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { mkdtemp, readFile, writeFile, rm, unlink } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { buildAss, type AssStyle } from '@shared/ass'
 import type { Caption } from '@shared/types'
@@ -107,8 +107,25 @@ export async function extractAudio(
       })
       proc.on('error', reject)
       proc.on('close', (code) => {
-        if (code === 0) resolve()
-        else reject(new Error(`ffmpeg audio extraction failed (code ${code})\n${stderr.slice(-1500)}`))
+        if (code === 0) {
+          resolve()
+          return
+        }
+        // Turn ffmpeg's cryptic failures into something a person can act on.
+        if (/does not contain any stream/i.test(stderr)) {
+          reject(
+            new Error(
+              `${basename(inputPath)} has no audio track, so there is nothing to transcribe. ` +
+                'Pick a file that has sound.'
+            )
+          )
+        } else if (/Invalid data found|moov atom not found|could not find codec parameters/i.test(stderr)) {
+          reject(new Error(`${basename(inputPath)} could not be read — it may be damaged or in an unsupported format.`))
+        } else {
+          reject(
+            new Error(`Could not read the audio from ${basename(inputPath)} (ffmpeg code ${code}).\n${stderr.slice(-600)}`)
+          )
+        }
       })
     })
 
