@@ -2,7 +2,7 @@ import type * as React from 'react'
 import type { LicenseState, ModelInfo, OpenedMedia } from '@shared/types'
 
 export const LANGUAGES: Array<{ code: string; name: string }> = [
-  { code: 'auto', name: 'Auto-detect' },
+  { code: 'auto', name: 'Automatic (English)' },
   { code: 'en', name: 'English' },
   { code: 'es', name: 'Spanish' },
   { code: 'fr', name: 'French' },
@@ -146,7 +146,12 @@ export default function Toolbar({
 
         <label className="field">
           <span>Language</span>
-          <select value={language} onChange={(e) => onLanguage(e.target.value)} disabled={busy || translate}>
+          <select
+            value={language}
+            onChange={(e) => onLanguage(e.target.value)}
+            disabled={busy || translate}
+            title="Automatic transcribes as English. For other languages, pick the language the audio is in."
+          >
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code} disabled={l.code !== 'auto' && !isMultilingual}>
                 {l.name}
